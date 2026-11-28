@@ -94,18 +94,34 @@ void main() {
         reason: 'bırakınca şarj olur');
   });
 
-  test('mesafe skoru: hedefe ulaşınca reached', () {
+  test('ATLATMA skoru: atlatılan her mermi 1 puan; hedefe ulaşınca reached',
+      () {
     final (g, host) = makeGame();
-    g.shards.clear(); // temiz koridor
     var guard = 0;
-    while (!g.isOver && guard < 60 * 120) {
+    while (!g.isOver && guard < g.target + 2) {
       guard++;
+      g.shards.clear();
+      g.shards.add(Shard(g.w + 45, 60, 200, 8, 200)); // ekrandan çıkmış mermi
       g.tick(1 / 60);
     }
     expect(g.isOver, isTrue);
     expect(g.result().reached, isTrue);
-    expect(g.score, greaterThanOrEqualTo(g.target));
+    expect(g.score, g.target);
     expect(host.events, contains('win'));
+  });
+
+  test('pasif oyun kazanılamaz: dokunmadan gemi vurulur (20 koşu)', () {
+    for (var run = 0; run < 20; run++) {
+      final (g, _) = makeGame();
+      var ticks = 0;
+      while (!g.isOver && ticks < 60 * 60) {
+        g.tick(1 / 60);
+        ticks++;
+      }
+      expect(g.isOver, isTrue, reason: 'koşu $run: 60 sn içinde biter');
+      expect(g.result().reached, isFalse,
+          reason: 'koşu $run: dokunmadan hedefe ulaşılmaz (skor=${g.score})');
+    }
   });
 
   test('mermi çarpması: kalkan → dokunulmazlık; kalkansız → kayıp', () {

@@ -159,19 +159,14 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     shipX += dx.clamp(-320 * dt, 320 * dt);
     shipY = h * 0.7;
 
-    // dünya akışı: gemi ilerledikçe mesafe artar (donmada yavaşlar)
+    // dünya akışı (görsel paralaks; skor bundan gelmez)
     final worldDt = dt * (frozen ? 0.15 : 1.0);
     scroll += _shipRise * worldDt;
-    _score = (scroll / 40).floor();
-    if (_def.target > 0 && _score >= _def.target) {
-      _win();
-      return;
-    }
 
     // mermi doğumu
     spawnT -= dt;
     if (spawnT <= 0) {
-      spawnT = math.max(0.28, 0.75 - _def.speed * 0.12);
+      spawnT = math.max(0.45, 1.0 - _def.speed * 0.12);
       _spawnShard();
     }
 
@@ -182,6 +177,13 @@ class TimeFreezeGame implements MiniGame, HoldGame {
       s.y += _shipRise * worldDt; // dünya ile akar
       if (s.x < -40 || s.x > w + 40 || s.y > h + 40) {
         shards.removeAt(i);
+        // PB-048 denge: skor = ATLATILAN mermi. Mermiler gemiye nişanlı
+        // doğar; dokunmadan oynayan gemi vurulur, ilerleyemez.
+        _score++;
+        if (_def.target > 0 && _score >= _def.target) {
+          _win();
+          return;
+        }
         continue;
       }
       // çarpışma
@@ -204,14 +206,23 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     }
   }
 
+  /// Gemiye nişanlı mermi: gemi hizasına vardığında dünya akışıyla alçalacağı
+  /// kadar yukarıdan doğar (± küçük saçılım) — oyuncu ya yana süzülür ya zamanı
+  /// dondurur.
   void _spawnShard() {
     final fromLeft = _rnd.nextBool();
     final r = (7 + _rnd.nextDouble() * 8) * scale;
+    final vx = (fromLeft ? 1 : -1) *
+        (110 + _rnd.nextDouble() * 120 + _def.speed * 30) *
+        scale;
+    final startX = fromLeft ? -30.0 : w + 30;
+    final tCross = (shipX - startX).abs() / (vx.abs() * 2.2);
+    final aimY =
+        shipY - _shipRise * tCross + (_rnd.nextDouble() - 0.5) * shipR * 2.4;
     shards.add(Shard(
-      fromLeft ? -30 : w + 30,
-      _rnd.nextDouble() * h * 0.75,
-      (fromLeft ? 1 : -1) * (110 + _rnd.nextDouble() * 120 + _def.speed * 30) *
-          scale,
+      startX,
+      aimY,
+      vx,
       r,
       _def.theme.hues[_rnd.nextInt(_def.theme.hues.length)],
     ));

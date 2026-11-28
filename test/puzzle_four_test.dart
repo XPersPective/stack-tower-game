@@ -98,6 +98,8 @@ void main() {
       g.resize(kW, kH);
       g.start(longDef(), host: host);
       g.setBudgetForTest(5);
+      // PB-048: sahne kesişimle başlar (çözülmüş/kolay doğum yok)
+      expect(g.crossings, greaterThanOrEqualTo(3), reason: 'başlangıç kesişimi');
       // diğer düğümleri köşeye yığ (çakışma yok — boş hedef garantisi)
       for (var i = 1; i < g.nodes.length; i++) {
         g.nodes[i].x = 30 + i * 8.0;
@@ -107,12 +109,14 @@ void main() {
       g.onTap(Offset(node.x, node.y));
       const free = Offset(240, 480);
       g.onTap(free);
-      expect(node.x, free.dx, reason: 'düğüm yeni yerinde');
-      expect(node.y, free.dy);
-      // hareket 1 bütçe harcadı; ama hamle bulmacayı ÇÖZDÜYSE yeni sahne
-      // bütçesi gelir (solved → _newPuzzle). İkisi de geçerli sonuç.
-      final spent = g.budgetForTest == 4 || g.budgetForTest > 5;
-      expect(spent, isTrue);
+      if (g.stageForTest == 0) {
+        expect(node.x, free.dx, reason: 'düğüm yeni yerinde');
+        expect(node.y, free.dy);
+        expect(g.budgetForTest, 4, reason: 'taşıma 1 bütçe harcar');
+      } else {
+        // tek hamle bulmacayı çözdüyse yeni sahne kurulur
+        expect(g.stageForTest, 1);
+      }
     });
   });
 
@@ -181,48 +185,104 @@ void main() {
       expect(LightBeamGame().kind, GameKind.lightBeam);
     });
 
-    test('üretim: huzme hedefe ULAŞIR (çözülebilirlik yasası)', () {
+    test('üretim: sahne ÇÖZÜLMEMİŞ başlar ve aynalarla çözülebilir', () {
       final host = _FakeHost();
-      final g = LightBeamGame();
-      g.resize(kW, kH);
-      g.start(longDef(), host: host);
-      expect(g.beamForTest, contains(g.targetCell),
-          reason: 'gizli çözüm aynalarla hedefe bağlanır');
-    });
-
-    test('ayna çevirme: eğim değişir, bütçe azalır', () {
-      final host = _FakeHost();
-      final g = LightBeamGame();
-      g.resize(kW, kH);
-      g.start(longDef(), host: host);
-      final m = g.mirrorsForTest.first;
-      final before = m.slash;
-      final b0 = g.budgetForTest;
-      final cCol = m.cell % g.cols, cRow = m.cell ~/ g.cols;
-      g.onTap(Offset(g.boardX + cCol * g.cell + g.cell / 2,
-          g.boardY + cRow * g.cell + g.cell / 2));
-      expect(m.slash, isNot(before), reason: 'eğim değişti');
-      expect(host.sounds, contains('pop'));
-      // dokunuş bulmacayı çözdüyse yeni sahneye geçilir (bütçe tazelenir)
-      if (!g.beamForTest.contains(g.targetCell)) {
-        expect(g.budgetForTest, b0 - 1);
+      for (var run = 0; run < 12; run++) {
+        final g = LightBeamGame();
+        g.resize(kW, kH);
+        g.start(longDef(), host: host);
+        expect(g.beamForTest, isNot(contains(g.targetCell)),
+            reason: 'başlangıçta huzme hedefe ulaşmamalı (çözülmüş doğum)');
+        final ms = g.mirrorsForTest;
+        final orig = [for (final m in ms) m.slash];
+        var found = false;
+        // kaba kuvvet: aynaların tüm çevirme alt kümeleri
+        for (var mask = 0; mask < (1 << ms.length) && !found; mask++) {
+          for (var i = 0; i < ms.length; i++) {
+            ms[i].slash = (mask >> i) & 1 == 1 ? !orig[i] : orig[i];
+          }
+          g.retraceForTest();
+          found = g.beamForTest.contains(g.targetCell);
+        }
+        expect(found, isTrue, reason: 'bir ayna düzenimi hedefe ulaştırır');
       }
     });
 
-    test('kazanma: hedefe ulaşınca reached (üretim çözümüyle)', () {
+    int emptyCell(LightBeamGame g) {
+      for (var cell = 0; cell < g.rows * g.cols; cell++) {
+        if (!g.mirrorsForTest.any((m) => m.cell == cell)) return cell;
+      }
+      return -1;
+    }
+
+    Offset cellCenter(LightBeamGame g, int cell) => Offset(
+        g.boardX + (cell % g.cols) * g.cell + g.cell / 2,
+        g.boardY + (cell ~/ g.cols) * g.cell + g.cell / 2);
+
+    test('tahtadaki her dokunuş hamledir; boş hücre de bütçe harcar', () {
+      final host = _FakeHost();
+      for (var run = 0; run < 6; run++) {
+        final g = LightBeamGame();
+        g.resize(kW, kH);
+        g.start(longDef(), host: host);
+        final b0 = g.budgetForTest;
+        g.onTap(cellCenter(g, emptyCell(g)));
+        expect(g.budgetForTest, b0 - 1, reason: 'boş hücre de hamledir');
+        expect(g.isOver, isFalse);
+      }
+    });
+
+    test('hamle bitince kalkan bütçeyi yeniler; kalkansız kayıp', () {
+      final host = _FakeHost();
+      final g = LightBeamGame();
+      g.resize(kW, kH);
+      g.start(longDef(), host: host);
+      final b0 = g.budgetForTest;
+      for (var i = 0; i < b0; i++) {
+        g.onTap(cellCenter(g, emptyCell(g)));
+      }
+      expect(g.shieldsLeft, 0, reason: 'kalkan tükendi');
+      expect(g.isOver, isFalse);
+      expect(g.budgetForTest, b0, reason: 'bütçe yenilendi');
+      expect(host.sounds, contains('shield'));
+      for (var i = 0; i < b0; i++) {
+        g.onTap(cellCenter(g, emptyCell(g)));
+      }
+      expect(g.isOver, isTrue);
+      expect(host.events, contains('lose'));
+    });
+
+    test('kazanma: aynalar oyun arayüzüyle çözüme çevrilince reached', () {
       final host = _FakeHost();
       final g = LightBeamGame();
       g.resize(kW, kH);
       g.start(longDef(target: 5), host: host);
-      // üretilen düzen zaten çözümlü — sahne anında çözülür; 2 tur uğra
-      var guard = 0;
-      while (!g.isOver && guard < 20) {
-        guard++;
-        // yeni sahnede aynaları rastgele çevirip çözüme dönmeyi dene:
-        // basit yol — düzeni olduğu gibi bırakıp sahne çözülmüş sayılır
-        if (g.beamForTest.contains(g.targetCell)) break;
+      // kaba kuvvet: hedefe ulaştıran ayna alt kümesi
+      final ms = g.mirrorsForTest;
+      final orig = [for (final m in ms) m.slash];
+      var solution = <int>[];
+      for (var mask = 0; mask < (1 << ms.length) && solution.isEmpty; mask++) {
+        for (var i = 0; i < ms.length; i++) {
+          ms[i].slash = (mask >> i) & 1 == 1 ? !orig[i] : orig[i];
+        }
+        g.retraceForTest();
+        if (g.beamForTest.contains(g.targetCell)) {
+          solution = [for (var i = 0; i < ms.length; i++) if ((mask >> i) & 1 == 1) i];
+        }
       }
-      expect(g.beamForTest, contains(g.targetCell));
+      for (var i = 0; i < ms.length; i++) {
+        ms[i].slash = orig[i];
+      }
+      g.retraceForTest();
+      expect(solution.length, lessThanOrEqualTo(g.budgetForTest), reason: 'bütçe yeter');
+      for (final i in solution) {
+        final m = g.mirrorsForTest[i];
+        g.onTap(Offset(g.boardX + (m.cell % g.cols) * g.cell + g.cell / 2,
+            g.boardY + (m.cell ~/ g.cols) * g.cell + g.cell / 2));
+      }
+      expect(g.isOver, isTrue, reason: 'ilk sahne çözüldü, skor hedefi aştı');
+      expect(g.result().reached, isTrue);
+      expect(host.events, contains('win'));
     });
   });
 

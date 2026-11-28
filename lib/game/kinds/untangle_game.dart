@@ -122,8 +122,13 @@ class UntangleGame implements MiniGame {
       edges.add(e);
       added++;
     }
-    // düğümleri KARIŞTIR (bulanık başlangıç) — ama başlangıçta en fazla birkaç
-    // kesişim olsun ki zorluk ölçülü kalsın
+    // KARIŞTIR: düğümlerin bir kısmı çözüm (çember) konumunda kalır, kalanlar
+    // rastgele yere gider; kesişim sayısı [minCross, maxCross] aralığına
+    // düşene dek denener. Eskiden çok az (0 bile) kesişimle doğabiliyordu ve
+    // ilk hamle bulmacayı çözüyordu (PB-048 denetim bulgusu).
+    final solvedPos = [for (final node in nodes) Offset(node.x, node.y)];
+    final minCross = math.min(edges.length, 3 + _stage);
+    final maxCross = minCross + 3;
     var tries = 0;
     do {
       for (final node in nodes) {
@@ -132,9 +137,16 @@ class UntangleGame implements MiniGame {
         node.y = boardY + 30 * scale +
             _rnd.nextDouble() * (boardH - 60 * scale);
       }
+      final order = [for (var i = 0; i < nodes.length; i++) i]..shuffle(_rnd);
+      final keep = 1 + _rnd.nextInt(nodes.length - 1); // çözümde kalan düğüm
+      for (var k = 0; k < keep; k++) {
+        final node = nodes[order[k]];
+        node.x = solvedPos[node.id].dx;
+        node.y = solvedPos[node.id].dy;
+      }
       _countCrossings();
       tries++;
-    } while (crossings > math.max(2, edges.length ~/ 2) && tries < 60);
+    } while ((crossings < minCross || crossings > maxCross) && tries < 200);
     _budget = 12 + n * 2;
   }
 

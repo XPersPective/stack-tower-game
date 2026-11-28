@@ -35,6 +35,7 @@ class LightBeamGame implements MiniGame {
 
   int _score = 0, _perfects = 0, _combo = 0, _shields = 1, _budget = 0;
   int _stage = 0;
+  int _refill = 8; // sahnenin hamle bütçesi (kalkan yeniler)
   bool _over = false;
   bool _reached = false;
   double time = 0, flash = 0, shake = 0;
@@ -82,81 +83,94 @@ class LightBeamGame implements MiniGame {
 
   Offset _rcOf(int cell) => Offset((cell % cols).toDouble(), (cell ~/ cols).toDouble());
 
-  /// Çözülebilir üretim: kaynaktan rastgele dönüşlerle hedefe yol oymulur;
-  /// dönüş noktalarına DOĞRU aynalar konur; 1-2 süs aynası eklenir.
+  /// Çözülebilir üretim (PB-048'de baştan yazıldı).
+  /// 1. Kaynaktan sağa akan bir yol rastgele dönüşlerle oymulur (sağa → dikey →
+  ///    sağa ...), dönüş hücrelerine YÖNÜNİ koruyan aynalar konur (en az 2 dönüş).
+  /// 2. Yol dışına 2 süs ayna eklenir (tuzak).
+  /// 3. KARIŞTIRILIR: en az 2 çözüm aynası çevrilir ve huzmenin hedefe
+  ///    ULAŞMADIĞI doğrulanır. Oyun böylece "çözülmüş doğmuyor".
+  /// Ayna kuralı: '/' gelen yönü (dx,dy) → (-dy,-dx), '\' (dx,dy) → (dy,dx) yapar.
   void _newPuzzle() {
     rows = _def.speed >= 2.2 ? 6 : 5;
     cols = 6;
     final rnd = math.Random(_def.i * 13 + _stage * 97 + 7);
-    for (var attempt = 0; attempt < 60; attempt++) {
-      mirrors = [];
-      var r = rnd.nextInt(rows);
-      var c = 0;
-      var dir = const Offset(1, 0); // sağa başlar
-      final path = <int>[r * cols + c];
+    List<Mirror>? solution;
+    Set<int> pathCells = {};
+    for (var attempt = 0; attempt < 120 && solution == null; attempt++) {
+      final path = <int>[];
       final turns = <Mirror>[];
-      var steps = 0;
+      var r = rnd.nextInt(rows), c = 0;
+      var dir = const Offset(1, 0);
+      path.add(r * cols);
       final maxSteps = cols + rows * 2 + rnd.nextInt(3);
-      while (steps < maxSteps) {
-        // hücreyi işgal et ve ilerle
-        if (rnd.nextDouble() < 0.35 && c + 1 < cols && turns.isEmpty ||
-            (turns.isNotEmpty && rnd.nextDouble() < 0.3)) {
-          // dönüş: dikey bileşene sap
-          final d = rnd.nextBool() ? const Offset(0, 1) : const Offset(0, -1);
-          final nr = r + d.dy.toInt();
-          if (nr < 0 || nr >= rows) continue;
-          // ayna: / \ yönlü dönüş (dir → d)
-          final slash = _mirrorFor(dir, d);
-          turns.add(Mirror(r * cols + c, slash));
+      for (var steps = 0; steps < maxSteps; steps++) {
+        final canTurn = steps > 0 && (dir.dx == 1 ? c + 1 < cols : true);
+        if (canTurn && rnd.nextDouble() < (dir.dx == 1 ? 0.3 : 0.5)) {
+          final Offset d;
+          if (dir.dx == 1) {
+            final up = r == rows - 1 || (r > 0 && rnd.nextBool());
+            d = up ? const Offset(0, -1) : const Offset(0, 1);
+          } else {
+            d = const Offset(1, 0);
+          }
+          turns.add(Mirror(r * cols + c, _slashFor(dir, d)));
           dir = d;
         }
-        final nc = c + dir.dx.toInt();
-        final nr2 = r + dir.dy.toInt();
-        if (nc < 0 || nc >= cols || nr2 < 0 || nr2 >= rows) break;
+        final nr = r + dir.dy.toInt(), nc = c + dir.dx.toInt();
+        if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) break;
+        r = nr;
         c = nc;
-        r = nr2;
         path.add(r * cols + c);
-        steps++;
-        if (c >= cols - 2 && turns.isNotEmpty) break; // sağ bölgeye vardı
+        if (dir.dx == 1 && c >= cols - 2 && turns.isNotEmpty &&
+            rnd.nextDouble() < 0.6) {
+          break;
+        }
       }
-      if (turns.isEmpty || path.length < 4) continue;
-      targetCell = path.last;
-      // hedefin kaynağın hücresiyle çakışmaması
-      if (targetCell == path.first) continue;
-      sourceCell = path.first;
+      final cells = path.toSet();
+      if (turns.length < 2 || path.length < 5 || cells.length != path.length) {
+        continue;
+      }
       mirrors = turns;
-      // süs aynaları (çözümü bozmaz — huzme zaten varışta durur)
-      for (var d = 0; d < 2; d++) {
-        final cell = rnd.nextInt(rows * cols);
-        if (cell == sourceCell || cell == targetCell) continue;
-        if (mirrors.any((m) => m.cell == cell)) continue;
-        mirrors.add(Mirror(cell, rnd.nextBool()));
-      }
-      _budget = 8 + _stage * 2;
-      _trace();
-      // doğrula: huzme hedefe ulaşıyor mu (üretim güvenliği)
-      if (beamCells.contains(targetCell)) {
-        _budget = 8 + _stage * 2;
-        return;
-      }
+      sourceCell = path.first;
+      targetCell = path.last;
+      solution = turns;
+      pathCells = cells;
     }
-    // son çare: düz hattı çöz
-    mirrors = [];
-    sourceCell = 2 * cols;
-    targetCell = 2 * cols + cols - 1;
-    _budget = 8;
+    if (solution == null) {
+      // son çare: sabit iki dönüşlü yol (sağa → aşağı → sağa)
+      mirrors = [Mirror(cols + 2, false), Mirror(3 * cols + 2, false)];
+      sourceCell = cols;
+      targetCell = 3 * cols + cols - 1;
+      solution = mirrors;
+      pathCells = {sourceCell, targetCell, cols + 2, 3 * cols + 2};
+    }
+    // süs aynaları: yol dışı hücrelere (çözümü etkilemez, tuzak olur)
+    for (var d = 0; d < 2; d++) {
+      final cell = rnd.nextInt(rows * cols);
+      if (pathCells.contains(cell)) continue;
+      if (mirrors.any((m) => m.cell == cell)) continue;
+      mirrors.add(Mirror(cell, rnd.nextBool()));
+    }
+    // karıştır
+    final solved = [for (final m in solution) m.slash];
+    final order = [for (var i = 0; i < solution.length; i++) i]..shuffle(rnd);
+    final flips = math.min(
+        solution.length, 2 + rnd.nextInt(math.max(1, solution.length - 1)));
+    for (var i = 0; i < flips; i++) {
+      final m = solution[order[i]];
+      m.slash = !m.slash;
+    }
     _trace();
+    for (var i = 0; i < solution.length && beamCells.contains(targetCell); i++) {
+      if (solution[i].slash == solved[i]) solution[i].slash = !solution[i].slash;
+      _trace();
+    }
+    _refill = math.max(8, 4 + flips * 3);
+    _budget = _refill;
   }
 
-  /// dir → d dönüşü için ayna eğimi.
-  bool _mirrorFor(Offset dir, Offset d) {
-    // '/' : sağ→yukarı, sol→aşağı, yukarı→sağ, aşağı→sol
-    if (dir.dx == 1 && d.dy == -1) return true;
-    if (dir.dx == -1 && d.dy == 1) return true;
-    if (dir.dy == -1 && d.dx == 1) return true;
-    if (dir.dy == 1 && d.dx == -1) return true;
-    return false;
-  }
+  /// [v] gelen yönünden [d] yönüne çeviren ayna '/' ise true.
+  bool _slashFor(Offset v, Offset d) => d.dy == -v.dx && d.dx == -v.dy;
 
   /// Huzmeyi simüle et: beamCells'i doldur.
   void _trace() {
@@ -173,8 +187,8 @@ class LightBeamGame implements MiniGame {
         final slash = m.first.slash;
         // '/' : (1,0)→(0,-1); '\' : (1,0)→(0,1) ...
         dir = slash
-            ? Offset(dir.dy, dir.dx)
-            : Offset(-dir.dy, -dir.dx);
+            ? Offset(-dir.dy, -dir.dx)
+            : Offset(dir.dy, dir.dx);
       }
       if (cell == targetCell) break;
     }
@@ -186,23 +200,40 @@ class LightBeamGame implements MiniGame {
     final cCol = ((local.dx - boardX) / cell).floor();
     final cRow = ((local.dy - boardY) / cell).floor();
     if (cCol < 0 || cCol >= cols || cRow < 0 || cRow >= rows) return;
+    // PB-048: tahtadaki HER dokunuş bir hamledir (boş hücre dahil) — boş
+    // hücrenin bedava olması rastgele dokunuşla çözmeyi mümkün kılıyordu.
+    _budget--;
     final cellIdx = cRow * cols + cCol;
     final m = mirrors.where((mm) => mm.cell == cellIdx).toList();
-    if (m.isEmpty) return;
-    m.first.slash = !m.first.slash;
-    _budget--;
-    _host?.haptic(5);
-    _host?.playSound('pop');
-    _trace();
+    _host?.haptic(4);
+    if (m.isNotEmpty) {
+      m.first.slash = !m.first.slash;
+      _host?.playSound('pop');
+      _trace();
+    }
     if (beamCells.contains(targetCell)) {
       _solved();
     } else if (_budget <= 0) {
-      _over = true;
-      _combo = 0;
-      _host?.playSound('lose');
-      _host?.haptic(50);
-      _host?.onEvent('lose', data: {'points': _score});
+      _outOfMoves();
     }
+  }
+
+  /// Hamle bitti: kalkan varsa bütçe yenilenir, yoksa kayıp.
+  void _outOfMoves() {
+    if (_shields > 0) {
+      _shields--;
+      _budget = _refill;
+      flash = 0.3;
+      _combo = 0;
+      _host?.playSound('shield');
+      _host?.haptic(25);
+      return;
+    }
+    _over = true;
+    _combo = 0;
+    _host?.playSound('lose');
+    _host?.haptic(50);
+    _host?.onEvent('lose', data: {'points': _score});
   }
 
   void _solved() {
@@ -230,6 +261,10 @@ class LightBeamGame implements MiniGame {
 
   /// Test kancaları.
   int get budgetForTest => _budget;
+  /// Test: aynalar doğrudan değiştirildikten sonra huzmeyi yeniden izle.
+  void retraceForTest() => _trace();
+  /// Test kancası: kalkan sayısı.
+  void setShieldsForTest(int n) => _shields = n;
   int get stageForTest => _stage;
   List<Mirror> get mirrorsForTest => mirrors;
   List<int> get beamForTest => beamCells;
@@ -378,7 +413,7 @@ class LightBeamGame implements MiniGame {
         Paint()..color = lit ? Colors.white : Colors.white.withValues(alpha: .4));
 
     // dokunma bütçesi
-    final maxB = (8 + _stage * 2).toDouble();
+    final maxB = _refill.toDouble();
     final bw = (cols * cell) * (_budget / maxB).clamp(0.0, 1.0);
     canvas.drawRRect(
       RRect.fromRectAndRadius(

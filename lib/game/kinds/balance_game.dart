@@ -80,8 +80,11 @@ class BalanceGame implements MiniGame {
   void start(LevelDef def, {required MiniGameHost host, int shields = 1, int hue = 200}) {
     _def = def;
     _host = host;
-    tilt = 0;
-    drift = 0;
+    // PB-048 denge: oyun dengesiz başlar — oyuncu ilk saniyelerde müdahale
+    // etmezse devrilir (dokunmadan kazanım kapatıldı).
+    final side = _rnd.nextBool() ? 1.0 : -1.0;
+    tilt = side * 0.2;
+    drift = side * 0.34;
     survived = 0;
     nudges = 0;
     _combo = 0;

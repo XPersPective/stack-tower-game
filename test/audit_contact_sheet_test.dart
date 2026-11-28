@@ -93,8 +93,9 @@ Future<void> _sheet(List<GameKind> slice, int offset, int frameNo) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('gorsel denetim temas sayfalari', () async {
-    if (!Directory(_kSrc).existsSync()) {
-      // Ham kareler depoda tutulmuyor (audit_visual_capture_test yeniden üretir).
+    // Ham kareler depoda tutulmuyor (audit_visual_capture_test yeniden üretir;
+    // CI'da o test bu dosyadan sonra da çalışabilir). Kare yoksa atla.
+    if (!File('$_kSrc/launch_1.png').existsSync()) {
       // ignore: avoid_print
       print('kanit kareleri yok: temas sayfalari atlandi');
       return;

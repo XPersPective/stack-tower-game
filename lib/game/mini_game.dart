@@ -79,6 +79,16 @@ abstract class HoldGame {
   void onHoldCancel();
 }
 
+/// PB-048: sürekli dokunuş (sürükleme) girdisi. Uygulayan tür parmağın izlediği
+/// yolu alır: başlangıç, her hareket, bitiş. Tek dokunuş kuralı (C-022) korunur:
+/// tek parmak, tek temas. Host yalnız bu arayüzü uygulayan türlerde sürükleme
+/// olaylarını yönlendirir; kısa dokunuşlar önceki gibi `onTap`'e gider.
+abstract class DragGame {
+  void onDragStart(Offset local);
+  void onDragMove(Offset local);
+  void onDragEnd();
+}
+
 /// Basit host uygulaması (test + üretim).
 class SimpleMiniGameHost implements MiniGameHost, HapticPatternHost {
   SimpleMiniGameHost({this.onSound, this.onHaptic, this.onHapticPattern, this.onGameEvent});

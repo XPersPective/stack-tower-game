@@ -96,6 +96,15 @@ class CatcherGame implements MiniGame {
   /// İmza anı (PB-035 B8): hedefe son yıldız kaldığında ağır çekim finalsı.
   bool get _finalRun => _def.target > 1 && _score == _def.target - 1;
 
+  /// Sepetin [t] saniye sonraki konumu (dokunma yoksa; kenarlardan sekmeli).
+  double _basketAt(double t) {
+    final lo = basketW / 2, hi = w - basketW / 2, span = hi - lo;
+    final speed = 260 * scale * (0.8 + _def.speed * 0.25);
+    var p = (basketX - lo + dir * speed * t) % (2 * span);
+    if (p < 0) p += 2 * span;
+    return lo + (p < span ? p : 2 * span - p);
+  }
+
   @override
   void tick(double dt) {
     if (_over) return;
@@ -123,10 +132,22 @@ class CatcherGame implements MiniGame {
       final bombChance = math.min(0.34, 0.10 + _def.stage * 0.022);
       final isBomb = _rnd.nextDouble() < bombChance;
       final gold = !isBomb && _rnd.nextDouble() < 0.12;
+      // PB-048 denge: yıldız dokunmayan sepetin üstüne düşmesin. Sepetin düşüş
+      // anındaki konumu öngörülür; yıldız ondan uzak, bomba ona yakın doğar.
+      final vy = (150 + _rnd.nextDouble() * 90 + _def.speed * 55) * scale;
+      final predicted = _basketAt((h - 92 * scale + 30) / vy);
+      final clear = basketW / 2 + 14 * scale + 34;
+      var x = predicted;
+      for (var tries = 0; tries < 14; tries++) {
+        x = 20 + _rnd.nextDouble() * (w - 40);
+        // hem şimdiki konudan hem dokunulmazsa olacağı konudan uzak
+        final far = math.min((x - predicted).abs(), (x - basketX).abs());
+        if (isBomb ? far < w * 0.14 : far > clear) break;
+      }
       items.add(FallingItem(
-        20 + _rnd.nextDouble() * (w - 40),
+        x,
         -30,
-        (150 + _rnd.nextDouble() * 90 + _def.speed * 55) * scale,
+        vy,
         (isBomb ? 16 : 14) * scale,
         bomb: isBomb,
         gold: gold,

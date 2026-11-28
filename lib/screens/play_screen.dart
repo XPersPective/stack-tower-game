@@ -387,6 +387,21 @@ class PlayScreenState extends State<PlayScreen>
                 onTapCancel: () {
                   if (_game is HoldGame) (_game as HoldGame).onHoldCancel();
                 },
+                // PB-048: sürükleme girdisi (DragGame türleri). Parmak slop
+                // eşiğini aşmadan kalkarsa dokunuş yine `onTap` olarak işler.
+                onPanStart: (d) {
+                  if (_overlayOpen) return;
+                  if (_game is DragGame) (_game as DragGame).onDragStart(d.localPosition);
+                },
+                onPanUpdate: (d) {
+                  if (_game is DragGame) (_game as DragGame).onDragMove(d.localPosition);
+                },
+                onPanEnd: (_) {
+                  if (_game is DragGame) (_game as DragGame).onDragEnd();
+                },
+                onPanCancel: () {
+                  if (_game is DragGame) (_game as DragGame).onDragEnd();
+                },
                 child: RepaintBoundary(
                   // PB-033: oyun sahnesi kendi katmanında — HUD/overlay
                   // yeniden kurulumları sahnenin tam yeniden boyanmasını tetiklemez
