@@ -1,19 +1,29 @@
 name: build
 
+# Depo PUBLIC: standart runner'larda dakika ücreti yok.
+# Tetikleyiciler: master'a push, PR, elle çalıştırma.
+# (Önceki sürüm yalnız `main` dalını izliyordu; depo `master`'da olduğu için
+# hiçbir push'ta derleme çalışmamıştı.)
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.47.2'
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
@@ -23,9 +33,13 @@ jobs:
       - name: Ses varlıkları tam mı
         run: dart run tools/gen_sounds.dart --check
 
+  # Kurulabilir APK + mağaza AAB. key.properties yoksa release derlemesi
+  # debug anahtarıyla imzalanır (PB-032): APK kurulabilir/denebilir,
+  # mağaza teslimi gerçek anahtar ister.
   android:
     runs-on: ubuntu-latest
     needs: test
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -36,14 +50,24 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.47.2'
+          cache: true
       - run: flutter pub get
-      # PB-032: key.properties YOK → release debug anahtarıyla imzalanır
-      # (CI artifact'i üretilebilir; mağaza teslimi gerçek anahtar ister).
-      - run: flutter build appbundle --release
+      - name: Release APK (cihaz başına)
+        run: flutter build apk --release --split-per-abi
+      - name: Release AAB (mağaza)
+        run: flutter build appbundle --release
+      - name: Derleme özeti
+        run: ls -la build/app/outputs/flutter-apk/ build/app/outputs/bundle/release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-release
+          path: build/app/outputs/flutter-apk/*.apk
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: appbundle
           path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 14
 
   # PB-032: imzalı mağaza artifact'i. Depo sırları (ANDROID_KEYSTORE_BASE64 vb.)
   # tanımlandığında otomatik imzalı AAB üretir.
@@ -51,6 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -61,6 +86,7 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.47.2'
+          cache: true
       - run: flutter pub get
       - name: Keystore'u kur
         run: |
@@ -77,12 +103,14 @@ jobs:
           name: appbundle-signed
           path: build/app/outputs/bundle/release/app-release.aab
 
-  # iOS arşivi macOS runner gerektirir; imzalama sırları eklenince açılır.
-  # ios:
-  #   runs-on: macos-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: subosito/flutter-action@v2
-  #       with: { channel: stable, flutter-version: '3.47.2' }
-  #     - run: flutter pub get
-  #     - run: flutter build ipa --release --no-codesign
+# iOS arşivi macOS runner gerektirir; imzalama sırları eklenince açılır.
+# (Public depoda macOS runner dakikaları ÜCRETLİDİR — ücretsiz derleme kuralı
+# (C-006 ruhu) gereği kapalı kalır.)
+#  ios:
+#    runs-on: macos-latest
+#    steps:
+#      - uses: actions/checkout@v4
+#      - uses: subosito/flutter-action@v2
+#        with: { channel: stable, flutter-version: '3.47.2' }
+#      - run: flutter pub get
+#      - run: flutter build ipa --release --no-codesign
