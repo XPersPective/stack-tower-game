@@ -8,11 +8,19 @@
   },
   "scheduling": {
     "mode": "parallel",
-    "max_parallel": 2
+    "max_parallel": 2,
+    "auto": true
   },
+  "origin": "user",
   "quota_recovery": {
     "enabled": false,
     "threshold_percent": 10
   },
-  "note": "Kullanıcı tur 10: eşzamanlı ajan=2 (3'te çöküyor); kota engel değil; her öğe ayrı kriterli araştırma; ekran görüntüsü doğrulaması zorunlu; kesintisiz çalışma."
+  "relay": {
+    "enabled": false,
+    "threshold_percent": 10,
+    "candidates": [],
+    "max_handoffs": 50
+  },
+  "note": "User confirmed session policy"
 }
