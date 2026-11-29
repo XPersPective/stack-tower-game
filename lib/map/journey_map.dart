@@ -890,21 +890,20 @@ class JourneyPainter extends CustomPainter {
                   center: c + d.scale(u * 0.42, u * 0.42), width: u * 0.6, height: u * 0.6),
               p);
         }
-      case GameKind.darkHole:
-        // ⬤ içi boş daire + iç nokta — delik glifi
+      case GameKind.encircle:
+        // ◯ çember içinde üç nokta — çevreleme glifi
         canvas.drawCircle(c, u * 0.8, p);
-        canvas.drawCircle(c, u * 0.22, p);
-      case GameKind.hexaMerge:
-        // ⬡ altıgen glifi
-        final path = Path();
-        for (var i = 0; i < 6; i++) {
-          final a = math.pi / 180 * (60 * i - 30);
-          final px = c.dx + u * 0.8 * math.cos(a);
-          final py = c.dy + u * 0.8 * math.sin(a);
-          i == 0 ? path.moveTo(px, py) : path.lineTo(px, py);
+        canvas.drawCircle(c + Offset(-u * 0.28, u * 0.12), u * 0.1, p);
+        canvas.drawCircle(c + Offset(u * 0.22, -u * 0.2), u * 0.1, p);
+        canvas.drawCircle(c + Offset(u * 0.18, u * 0.3), u * 0.1, p);
+      case GameKind.chain:
+        // ✸ sekiz ışınlı patlama — zincir glifi
+        canvas.drawCircle(c, u * 0.26, p);
+        for (var i = 0; i < 8; i++) {
+          final a = math.pi / 4 * i;
+          canvas.drawLine(c + Offset(math.cos(a), math.sin(a)) * u * 0.42,
+              c + Offset(math.cos(a), math.sin(a)) * u * 0.85, p);
         }
-        path.close();
-        canvas.drawPath(path, p);
       case GameKind.pinRoute:
         // ⌇ inen kanal + iki ayrım noktası
         canvas.drawLine(c - Offset(0, u * 0.9), c + Offset(0, u * 0.9), p);
@@ -920,25 +919,30 @@ class JourneyPainter extends CustomPainter {
           final a = math.pi / 180 * (60 * i);
           canvas.drawLine(c, c + Offset(math.cos(a), math.sin(a)) * u * 0.8, p);
         }
-      case GameKind.gravityFlip:
-        // ⇅ çift yönlü ok
-        canvas.drawLine(c - Offset(0, u * 0.7), c + Offset(0, u * 0.7), p);
-        canvas.drawLine(c - Offset(0, u * 0.7), c + Offset(-u * 0.35, -u * 0.35), p);
-        canvas.drawLine(c - Offset(0, u * 0.7), c + Offset(u * 0.35, -u * 0.35), p);
-        canvas.drawLine(c + Offset(0, u * 0.7), c + Offset(-u * 0.35, u * 0.35), p);
-        canvas.drawLine(c + Offset(0, u * 0.7), c + Offset(u * 0.35, u * 0.35), p);
+      case GameKind.rotFit:
+        // ◧ döndürülmüş biçim + içinde delik glifi
+        canvas.save();
+        canvas.translate(c.dx, c.dy);
+        canvas.rotate(math.pi / 6);
+        canvas.drawRect(
+            Rect.fromCenter(
+                center: Offset.zero, width: u * 1.4, height: u * 1.4),
+            p);
+        canvas.drawRect(
+            Rect.fromCenter(
+                center: Offset.zero, width: u * 0.6, height: u * 0.6),
+            p);
+        canvas.restore();
       case GameKind.katamariRoll:
         // ● yuvarlanan top + benekleri
         canvas.drawCircle(c, u * 0.75, p);
         canvas.drawCircle(c + Offset(-u * 0.2, -u * 0.15), u * 0.12, p);
         canvas.drawCircle(c + Offset(u * 0.25, u * 0.2), u * 0.16, p);
-      case GameKind.crystalCut:
-        // ◈ kesik elmas
-        canvas.drawLine(c, c + Offset(0, -u * 0.75), p);
-        canvas.drawLine(c, c + Offset(u * 0.6, u * 0.5), p);
-        canvas.drawLine(c, c + Offset(-u * 0.6, u * 0.5), p);
-        canvas.drawLine(c + Offset(0, -u * 0.75), c + Offset(u * 0.6, u * 0.5), p);
-        canvas.drawLine(c + Offset(0, -u * 0.75), c + Offset(-u * 0.6, u * 0.5), p);
+      case GameKind.colorMix:
+        // ◒ üç damla — renk karışımı glifi
+        canvas.drawCircle(c + Offset(-u * 0.38, u * 0.22), u * 0.26, p);
+        canvas.drawCircle(c + Offset(u * 0.38, u * 0.22), u * 0.26, p);
+        canvas.drawCircle(c + Offset(0, -u * 0.38), u * 0.26, p);
       case GameKind.wreckingCrew:
         // ⚒ sarkaç yıkım: direk + gülle
         canvas.drawLine(c + Offset(0, -u * 0.8), c + Offset(u * 0.45, u * 0.3), p);

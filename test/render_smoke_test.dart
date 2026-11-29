@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stack_tower_game/game/kinds/color_gate_game.dart';
-import 'package:stack_tower_game/game/kinds/dark_hole_game.dart';
 import 'package:stack_tower_game/game/kinds/neon_clean_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
 import 'package:stack_tower_game/game/mini_game.dart';
@@ -49,11 +48,4 @@ void main() {
     _renderSmoke(g, 60);
   });
 
-  test('UZUN KARANLIK render dumanı — süzülme 240 kare NaN yok', () {
-    final g = DarkHoleGame();
-    g.resize(392, 844);
-    g.start(levelDef(17), host: _Host());
-    g.onTap(const Offset(120, 340));
-    _renderSmoke(g, 240);
-  });
 }

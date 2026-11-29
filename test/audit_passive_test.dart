@@ -22,13 +22,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stack_tower_game/game/kinds/balance_game.dart';
 import 'package:stack_tower_game/game/kinds/catcher_game.dart';
 import 'package:stack_tower_game/game/kinds/color_gate_game.dart';
-import 'package:stack_tower_game/game/kinds/crystal_cut_game.dart';
-import 'package:stack_tower_game/game/kinds/dark_hole_game.dart';
+import 'package:stack_tower_game/game/kinds/color_mix_game.dart';
+import 'package:stack_tower_game/game/kinds/encircle_game.dart';
 import 'package:stack_tower_game/game/kinds/defend_game.dart';
 import 'package:stack_tower_game/game/kinds/echo_game.dart';
 import 'package:stack_tower_game/game/kinds/flow_link_game.dart';
-import 'package:stack_tower_game/game/kinds/gravity_flip_game.dart';
-import 'package:stack_tower_game/game/kinds/hexa_merge_game.dart';
+import 'package:stack_tower_game/game/kinds/rot_fit_game.dart';
+import 'package:stack_tower_game/game/kinds/chain_game.dart';
 import 'package:stack_tower_game/game/kinds/katamari_roll_game.dart';
 import 'package:stack_tower_game/game/kinds/launch_game.dart';
 import 'package:stack_tower_game/game/kinds/light_beam_game.dart';
@@ -68,14 +68,14 @@ const Map<GameKind, (String, String, String)> kMatrix = {
   GameKind.rhythm: ('notayı çizgide vur', 'tek düğme', 'sayı'),
   GameKind.colorGate: ('zıpla-geç', 'tek düğme', 'sayı'),
   GameKind.neonClean: ('yerleştir-patlat', 'seç-koy', 'sayı'),
-  GameKind.darkHole: ('topla-kaç', 'hedef nokta', 'sayı'),
-  GameKind.hexaMerge: ('eşitleri katla', 'hedef nokta', 'sayı'),
+  GameKind.encircle: ('çemberle çevrele', 'sürükle', 'sayı'),
+  GameKind.chain: ('zinciri başlat', 'hedefli dokunuş', 'sayı'),
   GameKind.pinRoute: ('topları yönlendir', 'hedefli dokunuş', 'sayı'),
   GameKind.flowLink: ('uçları bağla', 'seç-koy', 'bulmaca'),
   GameKind.timeFreeze: ('dondur-süzül', 'bas-tut', 'sayı'),
-  GameKind.gravityFlip: ('yerçekimini çevir', 'tek düğme', 'sayı'),
+  GameKind.rotFit: ('şekli döndür-geç', 'sol-sağ', 'sayı'),
   GameKind.katamariRoll: ('topla-kaç', 'sol-sağ', 'sayı'),
-  GameKind.crystalCut: ('işaretçiyi dilimde durdur', 'tek düğme', 'sayı'),
+  GameKind.colorMix: ('rengi karıştır', 'hedefli dokunuş', 'bulmaca'),
   GameKind.wreckingCrew: ('nişanla fırlat', 'tek düğme', 'sayı'),
   GameKind.untangle: ('çözeleştir', 'seç-koy', 'bulmaca'),
   GameKind.echo: ('hatırla-yankıla', 'hedefli dokunuş', 'sayı'),
@@ -97,14 +97,14 @@ const Map<GameKind, String> kFamily = {
   GameKind.rhythm: 'zamanlama',
   GameKind.colorGate: 'zamanlama',
   GameKind.neonClean: 'bulmaca',
-  GameKind.darkHole: 'yönlendirme',
-  GameKind.hexaMerge: 'yönlendirme',
+  GameKind.encircle: 'uzamsal',
+  GameKind.chain: 'zamanlama',
   GameKind.pinRoute: 'bulmaca',
   GameKind.flowLink: 'bulmaca',
   GameKind.timeFreeze: 'yönlendirme',
-  GameKind.gravityFlip: 'zamanlama',
+  GameKind.rotFit: 'uzamsal',
   GameKind.katamariRoll: 'yönlendirme',
-  GameKind.crystalCut: 'zamanlama',
+  GameKind.colorMix: 'planlama',
   GameKind.wreckingCrew: 'zamanlama',
   GameKind.untangle: 'bulmaca',
   GameKind.echo: 'hafıza',
@@ -134,14 +134,14 @@ MiniGame _create(GameKind k) => switch (k) {
       GameKind.rhythm => RhythmGame(),
       GameKind.colorGate => ColorGateGame(),
       GameKind.neonClean => NeonCleanGame(),
-      GameKind.darkHole => DarkHoleGame(),
-      GameKind.hexaMerge => HexaMergeGame(),
+      GameKind.encircle => EncircleGame(),
+      GameKind.chain => ChainGame(),
       GameKind.pinRoute => PinRouteGame(),
       GameKind.flowLink => FlowLinkGame(),
       GameKind.timeFreeze => TimeFreezeGame(),
-      GameKind.gravityFlip => GravityFlipGame(),
+      GameKind.rotFit => RotFitGame(),
       GameKind.katamariRoll => KatamariRollGame(),
-      GameKind.crystalCut => CrystalCutGame(),
+      GameKind.colorMix => ColorMixGame(),
       GameKind.wreckingCrew => WreckingCrewGame(),
       GameKind.untangle => UntangleGame(),
       GameKind.echo => EchoGame(),
@@ -289,16 +289,6 @@ _Bot _defendBot(MiniGame g) {
   };
 }
 
-_Bot _crystalBot(MiniGame g) {
-  final r = g as CrystalCutGame;
-  return (_, _) {
-    final c = r.crystal;
-    if (c == null) return;
-    final slice = c.w / c.sliceCount;
-    final center = c.x - c.w / 2 + (c.targetAt + 0.5) * slice;
-    if ((r.cutX - center).abs() <= slice * 0.2) r.onTap(_tap);
-  };
-}
 
 _Bot _catcherBot(MiniGame g) {
   final r = g as CatcherGame;
@@ -352,28 +342,6 @@ _Bot _mergeBot(MiniGame g) {
   };
 }
 
-_Bot _hexaBot(MiniGame g) {
-  final r = g as HexaMergeGame;
-  return (_, _) {
-    final f = r.falling;
-    if (f == null) return;
-    var best = -1, bestScore = -1;
-    for (var c = 0; c < kHexCols; c++) {
-      final col = r.grid[c];
-      if (col[0] != null) continue; // dolu sütun
-      final filled = col.where((e) => e != null).length;
-      var s = kHexRows - filled;
-      if (filled > 0 && col[kHexRows - filled]!.value == f.value) s += 100;
-      if (s > bestScore) {
-        bestScore = s;
-        best = c;
-      }
-    }
-    if (best >= 0 && best != f.col) {
-      r.onTap(Offset(r.boardX + (best + 0.5) * r.cellW, 100));
-    }
-  };
-}
 
 /* ------------------------------- problar ------------------------------- */
 
@@ -442,24 +410,8 @@ void _probeLight() {
 }
 
 /// KALKAN: kalkan yandıktan hemen sonra aynı tehlike tekrar gelirse oyun
-/// yaşıyor mu? (YERÇEKİMİ KAPISI invuln süresini tik'te işlemez.)
+/// yaşıyor mu?
 void _probeShield() {
-  final gi = _levelsOf(GameKind.gravityFlip).first;
-  final gf = _fresh(GameKind.gravityFlip, gi) as GravityFlipGame;
-  gf.nextObstacleX = 1e9; // engel üretimini sustur
-  gf.obstaclesForTest.clear();
-  gf.obstaclesForTest.add(Obstacle(gf.ballX(), 120, true));
-  gf.tick(kDt);
-  final shieldsAfterHit = gf.shieldsLeft;
-  var ticks = 1;
-  while (!gf.isOver && ticks < 120) {
-    gf.tick(kDt);
-    ticks++;
-  }
-  gf.stop();
-  print('AUDIT|PROBE|shield|gravityFlip|shieldsAfterHit=$shieldsAfterHit'
-      '|lostWithinTicks=${gf.isOver ? ticks : -1}');
-
   // kontrol: ZAMAN KIRICI'da invuln çalışır mı?
   final ti = _levelsOf(GameKind.timeFreeze).first;
   final tf = _fresh(GameKind.timeFreeze, ti) as TimeFreezeGame;
@@ -528,9 +480,7 @@ void main() {
     _probeBot(GameKind.ring, _ringBot);
     _probeBot(GameKind.rhythm, _rhythmBot);
     _probeBot(GameKind.defend, _defendBot);
-    _probeBot(GameKind.crystalCut, _crystalBot);
     _probeBot(GameKind.merge, _mergeBot);
-    _probeBot(GameKind.hexaMerge, _hexaBot);
   }, timeout: long);
 
   test('AUDIT PROBE — yıkım en iyi durum', _probeWreck, timeout: long);

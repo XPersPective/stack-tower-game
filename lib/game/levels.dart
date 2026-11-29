@@ -328,7 +328,7 @@ FinaleStyle finaleFor(int i) {
 /* ===================== ANTLOJİ: oyun türleri (ADR-008) ===================== */
 
 /// Bölümün OYUN TÜRÜ — her bölüm farklı bir oyun olabilir (DESIGN-V2 §3.1).
-/// PB-041: antoloji 11→13 türe büyüdü (colorGate/neonClean/darkHole) —
+/// PB-041: antoloji 11→13 türe büyüdü (colorGate/neonClean/encircle) —
 /// dağıtım yasası C-020 korunur.
 enum GameKind {
   stack,
@@ -343,14 +343,14 @@ enum GameKind {
   rhythm,
   colorGate,
   neonClean,
-  darkHole,
-  hexaMerge, // PB-042: HEXA NEON (2048 düşüş)
+  encircle, // PB-048: ÇEVRELE (sürükleyerek çevrele)
+  chain, // PB-048: ZİNCİR (zincirleme patlama)
   pinRoute, // PB-042: PİN SIRRI (yönlendirme)
   flowLink, // PB-042: NEON AKIŞ (flow)
   timeFreeze, // PB-043: ZAMAN KIRICI (dondurma)
-  gravityFlip, // PB-043: YERÇEKİMİ KAPISI (ters dönme)
+  rotFit, // PB-048: DÖNDÜR-GEÇ (şekli döndür)
   katamariRoll, // PB-043: KATAMARİ ROLL (büyüme)
-  crystalCut, // PB-044: KRİSTAL KESİK (kesme)
+  colorMix, // PB-048: RENK LABI (renk karıştır)
   wreckingCrew, // PB-044: YIKIM EKİBİ (yıkım)
   untangle, // PB-045: DÜĞÜM ÇÖZ (planar)
   echo, // PB-045: YANKI (dizi-yankılama)
@@ -380,14 +380,14 @@ const Map<GameKind, KindSpec> kKindSpecs = {
   GameKind.rhythm: KindSpec(GameKind.rhythm, 'RİTİM', '♪', 'Vuruşlarda dokun, komboyu bırakma.', 340),
   GameKind.colorGate: KindSpec(GameKind.colorGate, 'RENK KAPI', '◐', 'Pencere renginle eşleşince zıpla; perde rengini değiştirsin!', 288),
   GameKind.neonClean: KindSpec(GameKind.neonClean, 'NEON TEMİZLİK', '⧉', 'Parçayı seç, tahtaya koy; tam satır veya sütunu patlat!', 190),
-  GameKind.darkHole: KindSpec(GameKind.darkHole, 'UZUN KARANLIK', '⬤', 'Deliği yönlendir, neon parçaları yut; karanlığa dokunma!', 262),
-  GameKind.hexaMerge: KindSpec(GameKind.hexaMerge, 'HEXA NEON', '⬡', 'Sayılı altıgeni sütuna düşür; aynı sayılar katlansın!', 168),
+  GameKind.encircle: KindSpec(GameKind.encircle, 'ÇEVRELE', '◯', 'Parmağını sürükle: aynı renk noktaları tek çemberle çevrele!', 150),
+  GameKind.chain: KindSpec(GameKind.chain, 'ZİNCİR', '✸', 'Kıvılcımı en yoğun anın ortasına bırak — zincir büyüsün!', 40),
   GameKind.pinRoute: KindSpec(GameKind.pinRoute, 'PİN SIRRI', '⌇', 'Pimi çek; altını huniye, karanlığı çukura yönlendir!', 46),
   GameKind.flowLink: KindSpec(GameKind.flowLink, 'NEON AKIŞ', '≋', 'Uçları seç, komşuya dokuyarak akışı bağla!', 202),
   GameKind.timeFreeze: KindSpec(GameKind.timeFreeze, 'ZAMAN KIRICI', '❄', 'Basılı tut — zaman donsun, gemiyi mermilerden süz!', 195),
-  GameKind.gravityFlip: KindSpec(GameKind.gravityFlip, 'YERÇEKİMİ KAPISI', '⇅', 'Dokun — yerçekimi ters dönsün, engellerden kaç!', 12),
+  GameKind.rotFit: KindSpec(GameKind.rotFit, 'DÖNDÜR-GEÇ', '◧', 'Sol veya sağa dokun: şekli duvar deliğine uydurup geç!', 205),
   GameKind.katamariRoll: KindSpec(GameKind.katamariRoll, 'KATAMARİ ROLL', '●', 'Yuvarlan, küçükleri yut, büyü; büyüklere dokunma!', 165),
-  GameKind.crystalCut: KindSpec(GameKind.crystalCut, 'KRİSTAL KESİK', '◈', 'Işık kesik hedef dilime gelince dokun — tam merkez MÜKEMMEL!', 288),
+  GameKind.colorMix: KindSpec(GameKind.colorMix, 'RENK LABI', '◒', 'Kaynağa dokun, damla ekle; hedef rengi tuttur!', 330),
   GameKind.wreckingCrew: KindSpec(GameKind.wreckingCrew, 'YIKIM EKİBİ', '⚒', 'Nişan dönerken dokun — kuleyi baştan aşağı dök!', 20),
   GameKind.untangle: KindSpec(GameKind.untangle, 'DÜĞÜM ÇÖZ', '⌘', 'Düğüm seç, taşı; kesişme sıfırlanınca çözülür!', 175),
   GameKind.echo: KindSpec(GameKind.echo, 'YANKI', '◍', 'Diziyi dinle, aynı sırayla yankıla!', 300),
@@ -404,14 +404,14 @@ const List<GameKind> kFirstFiveKinds = [
   GameKind.merge, // 5: büyüme tatmini
 ];
 
-/// Antoloji döngüsü (ilk-5 sonrası) — PB-041 dalgası: colorGate/neonClean/darkHole.
+/// Antoloji döngüsü (ilk-5 sonrası) — PB-041 dalgası: colorGate/neonClean/encircle.
 const List<GameKind> kKindCycle = [
   GameKind.stack, GameKind.catcher, GameKind.ring, GameKind.launch, GameKind.merge,
   GameKind.path, GameKind.sort, GameKind.balance, GameKind.defend, GameKind.rhythm,
-  GameKind.colorGate, GameKind.neonClean, GameKind.darkHole,
-  GameKind.hexaMerge, GameKind.pinRoute, GameKind.flowLink, GameKind.timeFreeze,
-  GameKind.gravityFlip, GameKind.katamariRoll,
-  GameKind.crystalCut, GameKind.wreckingCrew,
+  GameKind.colorGate, GameKind.neonClean, GameKind.encircle,
+  GameKind.chain, GameKind.pinRoute, GameKind.flowLink, GameKind.timeFreeze,
+  GameKind.rotFit, GameKind.katamariRoll,
+  GameKind.colorMix, GameKind.wreckingCrew,
   GameKind.untangle, GameKind.echo, GameKind.lightBeam, GameKind.mirrorTwins,
   // STACK kimlik oyunudur: antolojide seyrelmesin diye üç slot (C-003)
   GameKind.stack, GameKind.stack,

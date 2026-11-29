@@ -15,15 +15,15 @@ import '../game/kinds/balance_game.dart';
 import '../game/kinds/catcher_game.dart';
 import '../game/kinds/color_gate_game.dart';
 import '../game/kinds/echo_game.dart';
-import '../game/kinds/crystal_cut_game.dart';
+import '../game/kinds/color_mix_game.dart';
 import '../game/kinds/defend_game.dart';
 import '../game/kinds/flow_link_game.dart';
-import '../game/kinds/gravity_flip_game.dart';
+import '../game/kinds/rot_fit_game.dart';
 import '../game/kinds/katamari_roll_game.dart';
 import '../game/kinds/time_freeze_game.dart';
 import '../game/kinds/wrecking_crew_game.dart';
-import '../game/kinds/dark_hole_game.dart';
-import '../game/kinds/hexa_merge_game.dart';
+import '../game/kinds/encircle_game.dart';
+import '../game/kinds/chain_game.dart';
 import '../game/kinds/launch_game.dart';
 import '../game/kinds/light_beam_game.dart';
 import '../game/kinds/merge_game.dart';
@@ -69,22 +69,22 @@ MiniGame createMiniGame(GameKind kind) {
       return ColorGateGame();
     case GameKind.neonClean:
       return NeonCleanGame();
-    case GameKind.darkHole:
-      return DarkHoleGame();
-    case GameKind.hexaMerge:
-      return HexaMergeGame();
+    case GameKind.encircle:
+      return EncircleGame();
+    case GameKind.chain:
+      return ChainGame();
     case GameKind.pinRoute:
       return PinRouteGame();
     case GameKind.flowLink:
       return FlowLinkGame();
     case GameKind.timeFreeze:
       return TimeFreezeGame();
-    case GameKind.gravityFlip:
-      return GravityFlipGame();
+    case GameKind.rotFit:
+      return RotFitGame();
     case GameKind.katamariRoll:
       return KatamariRollGame();
-    case GameKind.crystalCut:
-      return CrystalCutGame();
+    case GameKind.colorMix:
+      return ColorMixGame();
     case GameKind.wreckingCrew:
       return WreckingCrewGame();
     case GameKind.untangle:

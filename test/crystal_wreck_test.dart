@@ -2,7 +2,6 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stack_tower_game/game/kinds/crystal_cut_game.dart';
 import 'package:stack_tower_game/game/kinds/wrecking_crew_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
 import 'package:stack_tower_game/game/mini_game.dart';
@@ -27,94 +26,6 @@ LevelDef longDef({int target = 9999}) => LevelDef(
     coins: 0, box: false, name: 't');
 
 void main() {
-  group('KRİSTAL KESİK', () {
-    test('tür kimliği: crystalCut', () {
-      expect(CrystalCutGame().kind, GameKind.crystalCut);
-    });
-
-    test('kurulum: kristal var, hedef dilim aralıkta', () {
-      final host = _FakeHost();
-      final g = CrystalCutGame();
-      g.resize(kW, kH);
-      g.start(longDef(), host: host);
-      expect(g.crystal, isNotNull);
-      expect(g.crystal!.targetAt, inInclusiveRange(0, g.crystal!.sliceCount - 1));
-    });
-
-    test('hedef dilimde dokunma → kesim + parçalar + skor', () {
-      final host = _FakeHost();
-      final g = CrystalCutGame();
-      g.resize(kW, kH);
-      g.start(longDef(), host: host);
-      final c = g.crystal!;
-      // kesik ışığını hedef dilime götür
-      final sliceW = c.w / c.sliceCount;
-      g.cutX = c.x - c.w / 2 + (c.targetAt + 0.5) * sliceW + sliceW * 0.2;
-      g.onTap(const Offset(200, 400));
-      expect(g.score, 1);
-      expect(g.crystal, isNull, reason: 'kristal ikiye ayrıldı');
-      expect(host.sounds, contains('merge_pop'), reason: 'kesim tonu (dilim içi)');
-    });
-
-    test('merkez kesim = MÜKEMMEL (slow-mo + crit tonu)', () {
-      final host = _FakeHost();
-      final g = CrystalCutGame();
-      g.resize(kW, kH);
-      g.start(longDef(), host: host);
-      final c = g.crystal!;
-      final sliceW = c.w / c.sliceCount;
-      g.cutX = c.x - c.w / 2 + (c.targetAt + 0.5) * sliceW; // tam merkez
-      g.onTap(const Offset(200, 400));
-      expect(g.slowMo, greaterThan(0));
-      expect(host.sounds, contains('crit'));
-    });
-
-    test('ıskalama 3 kez → kayıp', () {
-      final host = _FakeHost();
-      final g = CrystalCutGame();
-      g.resize(kW, kH);
-      g.start(longDef(), host: host);
-      for (var i = 0; i < 3; i++) {
-        final c = g.crystal!;
-        final sliceW = c.w / c.sliceCount;
-        // hedef DIŞI dilim
-        final wrong = (c.targetAt + 1) % c.sliceCount;
-        g.cutX = c.x - c.w / 2 + (wrong + 0.5) * sliceW;
-        g.onTap(const Offset(200, 400));
-        if (i < 2) {
-          for (var t = 0; t < 90 && g.crystal == null; t++) {
-            g.tick(1 / 60); // yeni kristal gelsin
-          }
-        }
-      }
-      expect(g.missesForTest, 3);
-      expect(g.isOver, isTrue);
-      expect(host.events, contains('lose'));
-    });
-
-    test('kazanma: hedef kesim sayısı', () {
-      final host = _FakeHost();
-      final g = CrystalCutGame();
-      g.resize(kW, kH);
-      g.start(longDef(target: 3), host: host);
-      var guard = 0;
-      while (!g.isOver && guard < 100) {
-        guard++;
-        final c = g.crystal!;
-        final sliceW = c.w / c.sliceCount;
-        g.cutX = c.x - c.w / 2 + (c.targetAt + 0.5) * sliceW;
-        g.onTap(const Offset(200, 400));
-        for (var t = 0; t < 90 && g.crystal == null && !g.isOver; t++) {
-          g.tick(1 / 60);
-        }
-      }
-      expect(g.isOver, isTrue);
-      expect(g.result().reached, isTrue);
-      expect(g.score, 3);
-      expect(host.events, contains('win'));
-    });
-  });
-
   group('YIKIM EKİBİ', () {
     test('tür kimliği: wreckingCrew', () {
       expect(WreckingCrewGame().kind, GameKind.wreckingCrew);

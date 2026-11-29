@@ -94,10 +94,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('gorsel denetim temas sayfalari', () async {
     // Ham kareler depoda tutulmuyor (audit_visual_capture_test yeniden üretir;
-    // CI'da o test bu dosyadan sonra da çalışabilir). Kare yoksa atla.
-    if (!File('$_kSrc/launch_1.png').existsSync()) {
+    // CI'da o test bu dosyadan sonra da çalışabilir). Kare eksikse atla.
+    final missing = [
+      for (final k in GameKind.values)
+        for (final f in [1, 2])
+          if (!File('$_kSrc/${k.name}_$f.png').existsSync()) '${k.name}_$f'
+    ];
+    if (missing.isNotEmpty) {
       // ignore: avoid_print
-      print('kanit kareleri yok: temas sayfalari atlandi');
+      print('kanit kareleri eksik, tema sayfalari atlandi: '
+          '${missing.take(4).join(', ')}');
       return;
     }
     final kinds = GameKind.values;

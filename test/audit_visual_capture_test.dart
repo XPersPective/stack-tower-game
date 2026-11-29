@@ -19,13 +19,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stack_tower_game/game/kinds/balance_game.dart';
 import 'package:stack_tower_game/game/kinds/catcher_game.dart';
 import 'package:stack_tower_game/game/kinds/color_gate_game.dart';
-import 'package:stack_tower_game/game/kinds/crystal_cut_game.dart';
-import 'package:stack_tower_game/game/kinds/dark_hole_game.dart';
 import 'package:stack_tower_game/game/kinds/defend_game.dart';
 import 'package:stack_tower_game/game/kinds/echo_game.dart';
 import 'package:stack_tower_game/game/kinds/flow_link_game.dart';
-import 'package:stack_tower_game/game/kinds/gravity_flip_game.dart';
-import 'package:stack_tower_game/game/kinds/hexa_merge_game.dart';
 import 'package:stack_tower_game/game/kinds/katamari_roll_game.dart';
 import 'package:stack_tower_game/game/kinds/launch_game.dart';
 import 'package:stack_tower_game/game/kinds/light_beam_game.dart';
@@ -40,7 +36,6 @@ import 'package:stack_tower_game/game/kinds/sort_game.dart';
 import 'package:stack_tower_game/game/kinds/stack_game.dart';
 import 'package:stack_tower_game/game/kinds/time_freeze_game.dart';
 import 'package:stack_tower_game/game/kinds/untangle_game.dart';
-import 'package:stack_tower_game/game/kinds/wrecking_crew_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
 import 'package:stack_tower_game/game/mini_game.dart';
 import 'package:stack_tower_game/screens/play_screen.dart';
@@ -152,6 +147,72 @@ Future<void> _capture(GameKind kind, FingerStep play, {double seconds = 1.5}) as
 /* ---------------------------- parmak senaryoları ---------------------------- */
 
 /// CATCH: sepet en alçaktaeki yıldızın x'ine yönelir (dokun = yön değiştir).
+/// Yeni türler (PB-048) yalnız MiniGame / DragGame arayüzünü kullanır; türün
+/// iç alanlarına bağlı değildir. Amaç: oynanış sırasında canlı bir kare almak.
+
+/// ÇEVRELE (DragGame): ekran ortasında kapalı bir sekizgen çiz.
+FingerStep encircleStep() {
+  const ring = [Offset(1.0, 0.0), Offset(0.7, 0.7), Offset(0.0, 1.0), Offset(-0.7, 0.7), Offset(-0.7, -0.7), Offset(0.0, -1.0), Offset(0.7, -0.7), Offset(1.0, 0.0)];
+  return (g, t) {
+    if (g is! DragGame) return;
+    final d = g as DragGame;
+    if (t < 0.3) {
+      d.onDragStart(const Offset(kW / 2 + 110, kH * 0.45));
+    } else if (t < 1.7) {
+      final k = ((t - 0.3) / 1.4 * (ring.length - 1)).floor().clamp(0, ring.length - 1);
+      d.onDragMove(Offset(kW / 2 + ring[k].dx * 110, kH * 0.45 + ring[k].dy * 110));
+    } else if (t < 1.8) {
+      d.onDragEnd();
+    }
+  };
+}
+
+/// ZİNCİR: merkez civarına bir kez dokun.
+FingerStep chainStep() => (g, t) {
+      if (t >= 0.6 && t < 0.6 + kDt) {
+        g.onTap(const Offset(kW * 0.5, kH * 0.45));
+      }
+    };
+
+/// DÖNDÜR-GEÇ: sol, sağ, sol biçiminde dokunuşlar.
+FingerStep rotFitStep() {
+  var n = 0;
+  return (g, t) {
+    if (t < 0.3 + n * 0.35) return;
+    g.onTap(Offset(n.isEven ? kW * 0.2 : kW * 0.8, kH * 0.5));
+    n++;
+  };
+}
+
+/// RENK LABI: üç kaynak konumuna sırayla dokun.
+FingerStep colorMixStep() {
+  var n = 0;
+  return (g, t) {
+    if (t < 0.3 + n * 0.3) return;
+    g.onTap(Offset(kW * (0.25 + 0.25 * (n % 3)), kH * 0.8));
+    n++;
+  };
+}
+
+/// YIKIM EKİBİ: sürükleme türüyse geriye çekip bırakır; değilse dokunur.
+FingerStep wreckStep() {
+  return (g, t) {
+    if (g is! DragGame) {
+      if (t >= 0.5 && t < 0.5 + kDt) g.onTap(const Offset(kW * 0.2, kH * 0.7));
+      return;
+    }
+    final d = g as DragGame;
+    if (t < 0.3) {
+      d.onDragStart(const Offset(kW * 0.15, kH * 0.72));
+    } else if (t < 1.0) {
+      final k = ((t - 0.3) / 0.7).clamp(0.0, 1.0);
+      d.onDragMove(Offset(kW * (0.15 - 0.1 * k), kH * (0.72 + 0.12 * k)));
+    } else if (t < 1.1) {
+      d.onDragEnd();
+    }
+  };
+}
+
 FingerStep catcherStep() => (g, t) {
       final c = g as CatcherGame;
       FallingItem? target;
@@ -443,49 +504,7 @@ FingerStep neonCleanStep() {
   };
 }
 
-/// UZUN KARANLIK: deliği en yakın neon parçanın düşüş yoluna süzdür (tekrar dokun).
-FingerStep darkHoleStep() {
-  var tick = 0;
-  return (g, t) {
-    final d = g as DarkHoleGame;
-    if (tick++ % 5 != 0) return;
-    Chunk? best;
-    var bestD = 1e9;
-    for (final c in d.chunks) {
-      if (c.dark || c.eaten || c.y < kH * 0.12) continue;
-      final dd = (Offset(c.x, c.y) - Offset(d.hx, d.hy)).distance;
-      if (dd < bestD) {
-        bestD = dd;
-        best = c;
-      }
-    }
-    if (best == null) return;
-    d.onTap(Offset(best.x.clamp(d.hr, kW - d.hr),
-        (best.y + 40).clamp(d.hr * 1.6, kH - d.hr)));
-  };
-}
 
-/// HEXA NEON: düşen sayıyı aynı sayılı sütuna (yoksa boş sütuna) düşür.
-FingerStep hexaStep() {
-  Object? last;
-  return (g, t) {
-    final x = g as HexaMergeGame;
-    final f = x.falling;
-    if (f == null || identical(f, last) || f.y < 0.05) return;
-    last = f;
-    var col = -1;
-    for (var c = 0; c < 5; c++) {
-      if (x.grid[c][0] != null) continue;
-      if (col < 0) col = c;
-      if (x.grid[c][5]?.value == f.value) {
-        col = c;
-        break;
-      }
-    }
-    if (col < 0) return;
-    x.onTap(Offset(x.boardX + (col + 0.5) * x.cellW, kH * 0.5));
-  };
-}
 
 /// PİN SIRRI: ilk pimi çek, sonra iki alt kavşağı çevir.
 FingerStep pinStep() {
@@ -572,29 +591,6 @@ FingerStep freezeStep() {
   };
 }
 
-/// YERÇEKİMİ KAPISI: engel yaklaşınca yerçekimini çevir.
-FingerStep gravityStep() {
-  var cd = 0;
-  return (g, t) {
-    final x = g as GravityFlipGame;
-    if (cd > 0) {
-      cd--;
-      return;
-    }
-    final bx = x.scroll + kW * 0.28;
-    for (final o in x.obstaclesForTest) {
-      final gap = o.x - bx;
-      if (gap < 150 || gap > 230) continue;
-      if (o.midColumn ||
-          (o.fromFloor && x.grav > 0) ||
-          (!o.fromFloor && x.grav < 0)) {
-        x.onTap(kTap);
-        cd = 36;
-      }
-      return;
-    }
-  };
-}
 
 /// KATAMARİ: yutulabilir en yakın bloğa doğru yuvarlan; büyük blok yoldaysa dur.
 FingerStep rollStep() {
@@ -626,28 +622,6 @@ FingerStep rollStep() {
   };
 }
 
-/// KRİSTAL KESİK: ışık kesik hedef dilimin merkezine gelince dokun.
-FingerStep crystalStep() => (g, t) {
-      final x = g as CrystalCutGame;
-      final c = x.crystal;
-      if (c == null) return;
-      final sw = c.w / c.sliceCount;
-      final center = c.x - c.w / 2 + (c.targetAt + 0.5) * sw;
-      if ((x.cutX - center).abs() < sw * 0.2) x.onTap(kTap);
-    };
-
-/// YIKIM EKİBİ: nişan kuleye dönerken tek gülle at (gerisi izleme).
-FingerStep wreckStep() {
-  var fired = false;
-  return (g, t) {
-    final x = g as WreckingCrewGame;
-    if (fired || t < 0.3 || x.ball != null || x.shotsForTest <= 0) return;
-    if (x.aimAngle > 0.5 && x.aimAngle < 0.8) {
-      x.onTap(kTap);
-      fired = true;
-    }
-  };
-}
 
 /// DÜĞÜM ÇÖZ: düğümü seç → çözüm çemberindeki yerine taşı.
 FingerStep knotStep() {
@@ -751,22 +725,22 @@ void main() {
       () => _capture(GameKind.colorGate, colorGateStep(), seconds: 2.2));
   test('NEON TEMİZLİK görsel yakalama',
       () => _capture(GameKind.neonClean, neonCleanStep(), seconds: 1.8));
-  test('UZUN KARANLIK görsel yakalama',
-      () => _capture(GameKind.darkHole, darkHoleStep(), seconds: 2));
-  test('HEXA NEON görsel yakalama',
-      () => _capture(GameKind.hexaMerge, hexaStep()));
+  test('ÇEVRELE görsel yakalama',
+      () => _capture(GameKind.encircle, encircleStep(), seconds: 2));
+  test('ZİNCİR görsel yakalama',
+      () => _capture(GameKind.chain, chainStep()));
   test('PİN SIRRI görsel yakalama',
       () => _capture(GameKind.pinRoute, pinStep(), seconds: 1.8));
   test('NEON AKIŞ görsel yakalama',
       () => _capture(GameKind.flowLink, flowStep(), seconds: 1.6));
   test('ZAMAN KIRICI görsel yakalama',
       () => _capture(GameKind.timeFreeze, freezeStep()));
-  test('YERÇEKİMİ KAPISI görsel yakalama',
-      () => _capture(GameKind.gravityFlip, gravityStep(), seconds: 1.8));
+  test('DÖNDÜR-GEÇ görsel yakalama',
+      () => _capture(GameKind.rotFit, rotFitStep(), seconds: 1.8));
   test('KATAMARİ ROLL görsel yakalama',
       () => _capture(GameKind.katamariRoll, rollStep(), seconds: 2));
-  test('KRİSTAL KESİK görsel yakalama',
-      () => _capture(GameKind.crystalCut, crystalStep(), seconds: 1.6));
+  test('RENK LABI görsel yakalama',
+      () => _capture(GameKind.colorMix, colorMixStep(), seconds: 1.6));
   test('YIKIM EKİBİ görsel yakalama',
       () => _capture(GameKind.wreckingCrew, wreckStep(), seconds: 2.1));
   test('DÜĞÜM ÇÖZ görsel yakalama',
