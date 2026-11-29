@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../fx/scene_kit.dart';
 import '../levels.dart';
 import '../mini_game.dart';
 
@@ -188,14 +189,7 @@ class RingGame implements MiniGame {
   @override
   void render(Canvas canvas, Size size) {
     final theme = _def.theme;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.1),
-          colors: [theme.bg2, theme.bg1],
-        ).createShader(Offset.zero & size),
-    );
+    SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.8);
     final c = Offset(w / 2, h * 0.44);
     final R = math.min(w, h) * 0.32;
 

@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../fx/scene_kit.dart';
 import '../levels.dart';
 import '../mini_game.dart';
 
@@ -382,17 +383,7 @@ class NeonCleanGame implements MiniGame {
   void render(Canvas canvas, Size size) {
     // ilk kare resize'tan önce gelebilir — w/h=0 iken çizim NaN üretir
     if (w <= 0 || h <= 0) return;
-    final theme = _def.theme;
-    final bgRect = Offset.zero & size;
-    canvas.drawRect(
-      bgRect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [theme.bg1, theme.bg2],
-        ).createShader(bgRect),
-    );
+    SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.8);
 
     canvas.save();
     if (shake > 0.2) {

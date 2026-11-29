@@ -88,7 +88,13 @@ int _firstIndexOf(GameKind kind) {
 
 ui.Picture _record(MiniGame g) {
   final recorder = ui.PictureRecorder();
-  g.render(Canvas(recorder), kSize);
+  // Kırpma dikdörtgeni + 2× ölçek ŞART: sınır olmazsa ekran dışına taşan
+  // çizimler (negative koordinatlı mermi, köşe efekti) resmin çerçevesini
+  // büyütür ve toImage sahneyi o çerçeveye sıkıştırır; yalnız kırpma
+  // eklenirse ölçek kaybolur. Böylece 392×844 sahne 784×1688'i tam doldurur.
+  final canvas = Canvas(recorder, Offset.zero & const Size(kW * 2, kH * 2))
+    ..scale(2);
+  g.render(canvas, kSize);
   return recorder.endRecording();
 }
 

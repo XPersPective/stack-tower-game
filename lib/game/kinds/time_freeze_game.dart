@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../fx/scene_kit.dart';
 import '../levels.dart';
 import '../mini_game.dart';
 
@@ -270,24 +271,9 @@ class TimeFreezeGame implements MiniGame, HoldGame {
   void render(Canvas canvas, Size size) {
     // ilk kare resize'tan önce gelebilir — w/h=0 iken çizim NaN üretir
     if (w <= 0 || h <= 0) return;
-    final theme = _def.theme;
     final bgRect = Offset.zero & size;
     final frozen = _timeScale < 1;
-    canvas.drawRect(
-      bgRect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: frozen
-              ? const [
-                  Color(0xFF0A1E33),
-                  Color(0xFF0E3050),
-                  Color(0xFF0A1E33)
-                ]
-              : [theme.bg1, theme.bg2, theme.bg1],
-        ).createShader(bgRect),
-    );
+    SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.8);
     // yıldız akışı
     for (var i = 0; i < 24; i++) {
       final sx = (i * 91.7) % w;

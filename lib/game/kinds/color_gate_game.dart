@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../fx/scene_kit.dart';
 import '../levels.dart';
 import '../mini_game.dart';
 
@@ -304,22 +305,8 @@ class ColorGateGame implements MiniGame {
     // ilk kare resize'tan önce gelebilir — w/h=0 iken çizim NaN üretir
     if (w <= 0 || h <= 0) return;
     final theme = _def.theme;
-    // arka plan: topun rengine göre canlı nefes (DESIGN #4 imzası)
-    final bgHue = (ballHue * 0.35 + theme.glow * 0.65) % 360;
     final bgRect = Offset.zero & size;
-    canvas.drawRect(
-      bgRect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            _hsl(bgHue, 45, 12),
-            _hsl(theme.glow.toDouble(), 40, 9),
-            _hsl(bgHue, 42, 8),
-          ],
-        ).createShader(bgRect),
-    );
+    SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.8);
     // yıldız parallax — yükseldikçe aşağı süzülür
     for (var i = 0; i < 26; i++) {
       final sx = (i * 97.3) % w;

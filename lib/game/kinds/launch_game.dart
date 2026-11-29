@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../fx/scene_kit.dart';
 import '../levels.dart';
 import '../mini_game.dart';
 
@@ -334,16 +335,7 @@ class LaunchGame implements MiniGame, HoldGame {
 
   @override
   void render(Canvas canvas, Size size) {
-    final theme = _def.theme;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [theme.bg1, theme.bg2],
-        ).createShader(Offset.zero & size),
-    );
+    SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.9);
 
     canvas.save();
     if (shake > 0.2) {
