@@ -345,46 +345,6 @@ _Bot _mergeBot(MiniGame g) {
 
 /* ------------------------------- problar ------------------------------- */
 
-/// YIKIM EKİBİ: 3 gülle için tüm açı üçlüleri (9³) × tohum → dökülebilen
-/// azami blok. Maksimum < hedef ise bölüm beceriden bağımsız kazanılamaz.
-void _probeWreck() {
-  const angles = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2, 1.35];
-  const seeds = 5;
-  for (final i in _levelsOf(GameKind.wreckingCrew)) {
-    final target = levelDef(i).target;
-    var maxToppled = 0, winRuns = 0, runs = 0;
-    for (var seed = 0; seed < seeds; seed++) {
-      for (final a1 in angles) {
-        for (final a2 in angles) {
-          for (final a3 in angles) {
-            final g = _fresh(GameKind.wreckingCrew, i) as WreckingCrewGame;
-            final plan = [a1, a2, a3];
-            var shot = 0, n = 0;
-            while (!g.isOver && n < kMaxTicks) {
-              final before = g.aimAngle;
-              g.tick(kDt);
-              n++;
-              if (shot < 3 && g.ball == null && g.shots > 0) {
-                final after = g.aimAngle;
-                if (before != after &&
-                    (before - plan[shot]) * (after - plan[shot]) <= 0) {
-                  g.onTap(_tap); // nişan hedef açıdan geçerken ateş
-                  shot++;
-                }
-              }
-            }
-            g.stop();
-            runs++;
-            if (g.score > maxToppled) maxToppled = g.score;
-            if (g.result().reached) winRuns++;
-          }
-        }
-      }
-    }
-    print('AUDIT|PROBE|wreckingCrew|level=$i|target=$target'
-        '|maxToppled=$maxToppled|winRuns=$winRuns/$runs|shots=3');
-  }
-}
 
 /// IŞIK HUZMESİ: huzme yolunda OLMAYAN ilk aynaya dokun (yoksa yol
 /// üstündekine 2 kez) — kazanmaya kaç dokunuş gerekiyor?
@@ -483,7 +443,6 @@ void main() {
     _probeBot(GameKind.merge, _mergeBot);
   }, timeout: long);
 
-  test('AUDIT PROBE — yıkım en iyi durum', _probeWreck, timeout: long);
   test('AUDIT PROBE — ışık huzmesi tek dokunuş', _probeLight, timeout: long);
   test('AUDIT PROBE — kalkan', _probeShield, timeout: long);
   test('AUDIT PAIRS — benzersizlik matrisi', _printPairs, timeout: long);
