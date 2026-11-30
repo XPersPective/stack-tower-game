@@ -282,100 +282,169 @@ class TimeFreezeGame implements MiniGame, HoldGame {
           Paint()..color = Colors.white.withValues(alpha: .14));
     }
 
+    // hız çizgileri: dünya akar (donunca yavaşlar)
+    final flow = frozen ? 0.18 : 1.0;
+    final streak = Paint()
+      ..color = Colors.white.withValues(alpha: .10 + .06 * flow)
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 18; i++) {
+      final sx = (i * 97.1 + 31) % w;
+      final sy = ((i * 149.3 + scroll * 1.6) % h + h) % h;
+      canvas.drawLine(Offset(sx, sy), Offset(sx, sy + 26 * flow + 8), streak);
+    }
+
     // donma buz faset overlay'i (L1: durum tek bakışta)
     if (frozen) {
       final ice = Paint()
-        ..color = const Color(0xFF9BE8FF).withValues(alpha: .07)
+        ..color = const Color(0xFF9BE8FF).withValues(alpha: .08)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18);
       canvas.drawRect(bgRect, ice);
       // köşe buz kristalleri
-      for (final corner in [
-        const Offset(0, 0),
-        Offset(w, 0),
-        Offset(0, h),
-        Offset(w, h)
-      ]) {
-        canvas.drawCircle(corner, 60 * scale, ice);
+      final crystal = Paint()
+        ..color = const Color(0xFFD8F6FF).withValues(alpha: .55)
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round;
+      for (final (cx, sx) in [(0.0, 1.0), (w, -1.0)]) {
+        for (var k = 0; k < 3; k++) {
+          final y0 = 0.14 * h + k * 0.28 * h;
+          canvas.drawLine(Offset(cx, y0), Offset(cx + sx * (34 + k * 14) * scale, y0 + 12 * scale), crystal);
+          canvas.drawLine(Offset(cx + sx * 18 * scale, y0 - 10 * scale),
+              Offset(cx + sx * 18 * scale, y0 + 22 * scale), crystal);
+        }
       }
     }
 
-    // donma enerji şeridi (gemi altı)
-    final bw = 70 * scale * freezeEnergy;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          Rect.fromLTWH(shipX - 35 * scale, shipY + shipR + 8, 70 * scale, 4),
-          const Radius.circular(2)),
-      Paint()..color = Colors.white.withValues(alpha: .12),
-    );
-    if (bw > 0) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTWH(
-                shipX - 35 * scale, shipY + shipR + 8, bw, 4),
-            const Radius.circular(2)),
+    // donma enerjisi — ekranın altında geniş çubuk (doldukça parlar)
+    final barW = w * 0.66, barH = 8 * scale;
+    final bar = Rect.fromLTWH((w - barW) / 2, h - 96 * scale, barW, barH);
+    canvas.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(4)),
+        Paint()..color = const Color(0xFF0B1220).withValues(alpha: .45));
+    canvas.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(4)),
         Paint()
-          ..color = const Color(0xFF9BE8FF)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-      );
+          ..color = Colors.white.withValues(alpha: .22)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1);
+    final fw = barW * freezeEnergy.clamp(0.0, 1.0);
+    if (fw > 0) {
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(bar.left, bar.top, fw, barH), const Radius.circular(4)),
+          Paint()
+            ..shader = LinearGradient(colors: const [Color(0xFF9BE8FF), Color(0xFFE8FBFF)])
+                .createShader(bar)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    }
+    // kar tanesi işareti: donma aktifken dolu parlar
+    final flake = Offset(bar.left - 20 * scale, bar.center.dy);
+    for (var k = 0; k < 6; k++) {
+      final a = k * math.pi / 3;
+      canvas.drawLine(
+          flake,
+          flake + Offset(math.cos(a), math.sin(a)) * 9 * scale,
+          Paint()
+            ..color = (frozen ? Colors.white : const Color(0xFF9BE8FF))
+                .withValues(alpha: frozen ? 1 : .6)
+            ..strokeWidth = 2
+            ..strokeCap = StrokeCap.round);
     }
 
-    // mermiler — kristal kıymık
+    // mermiler — parlak kristal kıymık + iz
     for (final s in shards) {
       canvas.save();
       canvas.translate(s.x, s.y);
+      // iz: geldikleri yöne (yukarı) incelen çizgi
+      canvas.drawLine(
+          Offset.zero,
+          Offset(0, -s.r * 4.5),
+          Paint()
+            ..strokeWidth = s.r * 0.5
+            ..strokeCap = StrokeCap.round
+            ..shader = LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [_hsl(s.hue.toDouble(), 90, 62).withValues(alpha: .45), Colors.transparent],
+            ).createShader(Rect.fromCenter(center: Offset(0, -s.r * 2.2), width: 1, height: s.r * 4.5)));
       canvas.rotate(time * 2 + s.x * 0.01);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromCenter(
-                center: Offset.zero, width: s.r * 2, height: s.r * 0.9),
-            Radius.circular(s.r * 0.3)),
-        Paint()
-          ..color = _hsl(s.hue.toDouble(), 90, 62).withValues(alpha: .85));
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromCenter(
-                center: Offset.zero, width: s.r * 2, height: s.r * 0.9),
-            Radius.circular(s.r * 0.3)),
-        Paint()
-          ..color = Colors.white.withValues(alpha: .5)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1);
+      final body = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: s.r * 2.4, height: s.r * 1.1),
+          Radius.circular(s.r * 0.3));
+      canvas.drawRRect(body, Paint()
+        ..color = _hsl(s.hue.toDouble(), 95, 62).withValues(alpha: .28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
+      canvas.drawRRect(body, Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_hsl(s.hue.toDouble(), 60, 92), _hsl(s.hue.toDouble(), 92, 58)],
+        ).createShader(body.outerRect));
+      canvas.drawLine(
+          Offset(-s.r * 0.6, -s.r * 0.22), Offset(s.r * 0.6, -s.r * 0.22),
+          Paint()
+            ..color = Colors.white.withValues(alpha: .8)
+            ..strokeWidth = 1.4
+            ..strokeCap = StrokeCap.round);
       canvas.restore();
     }
 
-    // gemi — ışık çekirdeği + dokunulmazlık halkası
+    // gemi — burun yukarı ışık mekiği + motor alevi (çarpışma dairesinden
+    // görünürde biraz büyük: oyuncu lehine tolerans)
     final sc = Offset(shipX, shipY);
+    final R = shipR * 1.35;
+    final flame = (frozen ? 0.35 : 1.0) * (0.8 + 0.2 * math.sin(time * 40));
+    final flamePath = Path()
+      ..moveTo(sc.dx - R * 0.36, sc.dy + R * 0.9)
+      ..lineTo(sc.dx, sc.dy + R * (1.6 + flame))
+      ..lineTo(sc.dx + R * 0.36, sc.dy + R * 0.9)
+      ..close();
+    canvas.drawPath(flamePath, Paint()
+      ..color = const Color(0xFF9BE8FF).withValues(alpha: .35)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+    canvas.drawPath(flamePath, Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [Color(0xFFFFFFFF), Color(0xFF57C8F2), Color(0x0057C8F2)],
+      ).createShader(flamePath.getBounds()));
+    canvas.drawCircle(
+        sc,
+        R * 1.9,
+        Paint()
+          ..color = const Color(0xFF9BE8FF).withValues(alpha: frozen ? .24 : .12)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+    final hull = Path()
+      ..moveTo(sc.dx, sc.dy - R * 1.5)
+      ..lineTo(sc.dx + R * 0.85, sc.dy + R * 0.9)
+      ..lineTo(sc.dx + R * 0.30, sc.dy + R * 0.62)
+      ..lineTo(sc.dx - R * 0.30, sc.dy + R * 0.62)
+      ..lineTo(sc.dx - R * 0.85, sc.dy + R * 0.9)
+      ..close();
+    canvas.drawPath(hull, Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [Color(0xFFF2FDFF), Color(0xFF9BE8FF), Color(0xFF2E93C4)],
+      ).createShader(hull.getBounds()));
+    canvas.drawPath(hull, Paint()
+      ..color = Colors.white.withValues(alpha: .85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4);
+    // kokpit
+    canvas.drawOval(
+        Rect.fromCenter(center: sc + Offset(0, -R * 0.15), width: R * 0.5, height: R * 0.85),
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.3, -0.4),
+            colors: const [Color(0xFFFFFFFF), Color(0xFF1E5F86)],
+          ).createShader(Rect.fromCenter(center: sc, width: R, height: R)));
     if (invuln > 0) {
       canvas.drawCircle(
           sc,
-          shipR * 1.8,
+          shipR * 2.2,
           Paint()
             ..color = Colors.white.withValues(alpha: .25)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2);
     }
-    canvas.drawCircle(
-        sc,
-        shipR * 2.2,
-        Paint()
-          ..color = const Color(0xFF9BE8FF).withValues(alpha: frozen ? .2 : .1)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
-    canvas.drawCircle(
-        sc,
-        shipR,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-0.3, -0.3),
-            colors: const [Color(0xFFDFF6FF), Color(0xFF57C8F2)],
-          ).createShader(
-              Rect.fromCircle(center: sc, radius: shipR)));
-    canvas.drawCircle(
-        sc,
-        shipR,
-        Paint()
-          ..color = Colors.white.withValues(alpha: .6)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4);
 
     // donma sisi parçacıkları
     for (final f in frosts) {

@@ -57,8 +57,10 @@ class MirrorTwinsGame implements MiniGame {
   bool get isOver => _over;
 
   double get boardX => 24 * scale;
-  double get boardY => h * 0.42;
+  /// Koridor oyun bandında (HUD ↔ ufuk) ortalanır.
+  double get boardY => h * 0.46 - cellH / 2;
   double get cellW => (w - 48 * scale) / L;
+  double get cellH => 78 * scale;
 
   @override
   void resize(double vw, double vh) {
@@ -259,132 +261,194 @@ class MirrorTwinsGame implements MiniGame {
     SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.8);
 
     canvas.save();
+    final midY = boardY + cellH / 2;
+    const heroHue = 200.0, twinHue = 322.0;
+
     // ayna ekseni — ortada dikey ışık hattı (ikizlik hissi)
     canvas.drawLine(
-        Offset(w / 2, boardY - 46 * scale),
-        Offset(w / 2, boardY + 64 * scale),
+        Offset(w / 2, boardY - 60 * scale),
+        Offset(w / 2, boardY + cellH + 30 * scale),
         Paint()
-          ..color = Colors.white.withValues(alpha: .22)
+          ..color = Colors.white.withValues(alpha: .25)
           ..strokeWidth = 1.6
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
 
-    // koridor hücreleri
-    for (var i = 0; i < L; i++) {
-      final rect = Rect.fromLTWH(boardX + i * cellW, boardY, cellW - 3, 46 * scale);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
-        Paint()..color = Colors.white.withValues(alpha: .04),
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
+    // koridor çerçevesi + hücreleri
+    final corridor = Rect.fromLTWH(boardX - 4 * scale, boardY - 4 * scale,
+        L * cellW + 6 * scale, cellH + 8 * scale);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(corridor, Radius.circular(12 * scale)),
         Paint()
-          ..color = Colors.white.withValues(alpha: .1)
+          ..color = const Color(0xFF0B1220).withValues(alpha: .30)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1);
+    for (var i = 0; i < L; i++) {
+      final rect = Rect.fromLTWH(boardX + i * cellW, boardY, cellW - 3, cellH);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
+          Paint()..color = Colors.white.withValues(alpha: .055));
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
+          Paint()
+            ..color = Colors.white.withValues(alpha: .13)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1);
     }
 
     // çukur + faz köprüleri
     for (final p in pits) {
-      final rect = Rect.fromLTWH(boardX + p.cell * cellW, boardY, cellW - 3, 46 * scale);
+      final rect = Rect.fromLTWH(boardX + p.cell * cellW, boardY, cellW - 3, cellH);
       final solid = (steps + p.phase) % 2 == 0;
       if (solid) {
-        // köprü: parlak tahta
+        // köprü: kalın tahta, üst kenarı aydınlık
         canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
-          Paint()
-            ..color = _hsl(theme.glow.toDouble(), 70, 45).withValues(alpha: .8));
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
-          Paint()
-            ..color = Colors.white.withValues(alpha: .5)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.4);
-      } else {
-        // açık çukur: kesikli kızıl uyarı
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
-          Paint()
-            ..color = Colors.redAccent.withValues(alpha: .12));
-        canvas.drawLine(
-            Offset(rect.left + 4, rect.center.dy),
-            Offset(rect.right - 4, rect.center.dy),
+            RRect.fromRectAndRadius(rect.deflate(2), Radius.circular(5 * scale)),
             Paint()
-              ..color = Colors.redAccent.withValues(alpha: .8)
-              ..strokeWidth = 2);
+              ..shader = LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  _hsl(theme.glow.toDouble(), 60, 58).withValues(alpha: .95),
+                  _hsl(theme.glow.toDouble(), 70, 36).withValues(alpha: .95),
+                ],
+              ).createShader(rect));
+        for (var k = 1; k <= 2; k++) {
+          final y = rect.top + rect.height * k / 3;
+          canvas.drawLine(Offset(rect.left + 5, y), Offset(rect.right - 5, y), Paint()
+            ..color = Colors.black.withValues(alpha: .22)
+            ..strokeWidth = 1.4);
+        }
+        canvas.drawLine(Offset(rect.left + 4, rect.top + 2), Offset(rect.right - 4, rect.top + 2),
+            Paint()..color = Colors.white.withValues(alpha: .55)..strokeWidth = 1.4);
+      } else {
+        // açık çukur: kızıl uyarı taraması
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
+            Paint()..color = Colors.redAccent.withValues(alpha: .16));
+        for (var k = 0; k < 3; k++) {
+          final x0 = rect.left + rect.width * (k + 0.25) / 3;
+          canvas.drawLine(
+              Offset(x0, rect.bottom - 6 * scale),
+              Offset(x0 + 7 * scale, rect.top + 6 * scale),
+              Paint()
+                ..color = Colors.redAccent.withValues(alpha: .75)
+                ..strokeWidth = 2
+                ..strokeCap = StrokeCap.round);
+        }
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(rect, Radius.circular(6 * scale)),
+            Paint()
+              ..color = Colors.redAccent.withValues(alpha: .7)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.6);
       }
     }
 
-    // hedefler — karşıt uçlarda ışık kapıları
-    for (final (cell, hue) in [(goalHero, 150.0), (goalTwin, 285.0)]) {
+    // hedefler — karşıt uçlarda, her ikizin kendi renginde ışık kapısı
+    for (final (cell, hue) in [(goalHero, heroHue), (goalTwin, twinHue)]) {
       final rect = Rect.fromLTWH(
-          boardX + cell * cellW + 4, boardY - 4, cellW - 11, 54 * scale);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(8 * scale)),
-        Paint()
-          ..color = _hsl(hue, 90, 62).withValues(alpha: .3)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+          boardX + cell * cellW + 3, boardY - 10 * scale, cellW - 9, cellH + 20 * scale);
+      final gate = RRect.fromRectAndRadius(rect, Radius.circular(9 * scale));
+      canvas.drawRRect(gate, Paint()
+        ..color = _hsl(hue, 90, 62).withValues(alpha: .30)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
+      canvas.drawRRect(gate, Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_hsl(hue, 90, 62).withValues(alpha: .42), _hsl(hue, 90, 62).withValues(alpha: .10)],
+        ).createShader(rect));
+      canvas.drawRRect(gate, Paint()
+        ..color = _hsl(hue, 60, 84).withValues(alpha: .9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2);
     }
 
     // iz hayaletleri
     for (final t in trail) {
-      final a = (1 - t.life / 0.6) * .3;
+      final a = (1 - t.life / 0.6) * .28;
       for (final cell in [t.hero, t.twin]) {
         canvas.drawCircle(
-            Offset(boardX + cell * cellW + cellW / 2 - 1.5, boardY + 23 * scale),
-            8 * scale,
+            Offset(boardX + cell * cellW + cellW / 2 - 1.5, midY),
+            12 * scale,
             Paint()..color = Colors.white.withValues(alpha: a));
       }
     }
 
-    // ikizler — ayna simetrik ışık çekirdekleri
-    for (final (cell, hue) in [(hero, 200.0), (twin, 322.0)]) {
-      final c = Offset(boardX + cell * cellW + cellW / 2 - 1.5,
-          boardY + 23 * scale);
-      canvas.drawCircle(
-          c,
-          15 * scale,
-          Paint()
-            ..color = _hsl(hue, 95, 65).withValues(alpha: .2)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
-      canvas.drawCircle(
-          c,
-          9.5 * scale,
-          Paint()
-            ..shader = RadialGradient(
-              center: const Alignment(-0.3, -0.3),
-              colors: [
-                _hsl(hue, 100, 80),
-                _hsl(hue, 95, 52),
-              ],
-            ).createShader(Rect.fromCircle(center: c, radius: 9.5 * scale)));
-      canvas.drawCircle(
-          c,
-          9.5 * scale,
-          Paint()
-            ..color = Colors.white.withValues(alpha: .6)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2);
+    // ikizler — ayna simetrik ışık çekirdekleri (altında hedefe doğru ok)
+    final tr = math.min(17 * scale, cellW * 0.38);
+    for (final (cell, hue, toRight) in [(hero, heroHue, true), (twin, twinHue, false)]) {
+      final c = Offset(boardX + cell * cellW + cellW / 2 - 1.5, midY);
+      canvas.drawCircle(c, tr * 2.0, Paint()
+        ..color = _hsl(hue, 95, 65).withValues(alpha: .26)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+      canvas.drawCircle(c, tr, Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: [_hsl(hue, 100, 82), _hsl(hue, 95, 50)],
+        ).createShader(Rect.fromCircle(center: c, radius: tr)));
+      canvas.drawCircle(c, tr, Paint()
+        ..color = Colors.white.withValues(alpha: .7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4);
+      // yön oku: her ikiz kendi kapısına koşar
+      final ax = c.dx + (toRight ? tr + 7 * scale : -tr - 7 * scale);
+      final arrow = Path()
+        ..moveTo(ax + (toRight ? 6 * scale : -6 * scale), c.dy)
+        ..lineTo(ax, c.dy - 5 * scale)
+        ..lineTo(ax, c.dy + 5 * scale)
+        ..close();
+      canvas.drawPath(arrow, Paint()..color = _hsl(hue, 80, 80).withValues(alpha: .9));
     }
 
     // adım bütçesi
     final bw = (L * cellW) * (budget / (L * 3)).clamp(0.0, 1.0);
+    final bar = Rect.fromLTWH(boardX, boardY + cellH + 24 * scale, L * cellW, 6);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          Rect.fromLTWH(boardX, boardY + 70 * scale, L * cellW, 5),
-          const Radius.circular(3)),
-      Paint()..color = Colors.white.withValues(alpha: .1),
+      RRect.fromRectAndRadius(bar, const Radius.circular(3)),
+      Paint()..color = Colors.white.withValues(alpha: .12),
     );
     if (bw > 0) {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTWH(boardX, boardY + 70 * scale, bw, 5),
-            const Radius.circular(3)),
-        Paint()
-          ..color = _hsl(theme.glow.toDouble(), 90, 62)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+        RRect.fromRectAndRadius(Rect.fromLTWH(bar.left, bar.top, bw, bar.height), const Radius.circular(3)),
+        Paint()..color = _hsl(theme.glow.toDouble(), 90, 62),
       );
+    }
+
+    // faz işareti: hangi fazda hangi köprü KAPALI — aktif olan parlar
+    // (çukurun içindeki işaret: kesik çizgi = şu an açık)
+    for (var phase = 0; phase < 2; phase++) {
+      final hasPhase = pits.any((p) => p.phase == phase);
+      if (!hasPhase) continue;
+      final active = steps % 2 == phase;
+      final bx = boardX + L * cellW - (2 - phase) * 34 * scale + 6 * scale;
+      final badge = Rect.fromLTWH(bx, boardY - 44 * scale, 26 * scale, 20 * scale);
+      final solidHere = active; // bu fazın köprüleri kendi adımında katıdır
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(badge, const Radius.circular(6)),
+          Paint()
+            ..color = (solidHere ? const Color(0xFF7CFFB2) : const Color(0xFFFF6B6B))
+                .withValues(alpha: active ? .22 : .06));
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(badge, const Radius.circular(6)),
+          Paint()
+            ..color = Colors.white.withValues(alpha: active ? .8 : .25)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2);
+      final my = badge.center.dy;
+      final linePaint = Paint()
+        ..color = (solidHere ? const Color(0xFF7CFFB2) : const Color(0xFFFF6B6B))
+            .withValues(alpha: active ? 1 : .45)
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
+      if (solidHere) {
+        canvas.drawLine(Offset(badge.left + 6, my), Offset(badge.right - 6, my), linePaint);
+      } else {
+        for (var k = 0; k < 3; k++) {
+          final x = badge.left + 5 + k * 7 * scale;
+          canvas.drawLine(Offset(x, my), Offset(x + 3.5 * scale, my), linePaint);
+        }
+      }
     }
 
     canvas.restore();

@@ -44,8 +44,10 @@ const Map<GameKind, SceneMotif> kSceneMotifs = {
   GameKind.encircle: SceneMotif.canopy,
   GameKind.pinRoute: SceneMotif.circuit,
   GameKind.flowLink: SceneMotif.waves,
-  GameKind.timeFreeze: SceneMotif.blocks,
-  GameKind.katamariRoll: SceneMotif.bubbles,
+  // zaman kırıcı: buz kristalleri (blok motifi mermiyle karışıyordu);
+  // katamari: küpler (kabarcık motifi "yenebilir halka" yanılgısı veriyordu)
+  GameKind.timeFreeze: SceneMotif.crystals,
+  GameKind.katamariRoll: SceneMotif.blocks,
   GameKind.chain: SceneMotif.gears,
   GameKind.rotFit: SceneMotif.crystals,
   GameKind.wreckingCrew: SceneMotif.towers,

@@ -80,8 +80,8 @@ class WreckingCrewGame implements MiniGame, DragGame {
 
   double get groundY => h * 0.8;
   Offset get anchor => Offset(w * 0.16, groundY - 56 * scale);
-  double get blockW => math.min(w * 0.078, 30 * scale);
-  double get towerX => w * 0.7;
+  double get blockW => math.min(w * 0.115, 46 * scale);
+  double get towerX => w * 0.68;
 
   /// Atış yok, sürükleme yok, her blok yerinde (ya da gitmiş).
   bool get settled =>
@@ -371,42 +371,101 @@ class WreckingCrewGame implements MiniGame, DragGame {
     );
     canvas.drawLine(Offset(0, gy), Offset(w, gy), Paint()..color = Colors.white.withValues(alpha: .55));
 
-    // sapan: çekilme ipi + yörünge önizleme
+    // sapan: gövde + Y çatal + ip; çekilince pozu geriye gider
     final a = anchor;
     final s = dragStart, e = dragNow;
+    Offset pouch = a;
     if (s != null && e != null) {
       final pull = s - e;
       var v = pull * kWreckPullK;
       final cap = _vMax * scale;
       if (v.distance > cap) v = v * (cap / v.distance);
-      final held = a - pull * 0.5; // ipin çekildiği uç (geriye)
-      canvas.drawLine(a, held, Paint()..color = Colors.white.withValues(alpha: .8)..strokeWidth = 3);
-      canvas.drawCircle(held, 11 * scale, Paint()..color = const Color(0xFFFFE9A8));
+      pouch = a - pull * 0.5; // ipin çekildiği uç (geriye)
       // yörünge noktaları
       var px = a.dx, py = a.dy;
       var vx = v.dx, vy = v.dy;
       const stepT = 0.07;
-      for (var i = 0; i < 14; i++) {
+      for (var i = 0; i < 16; i++) {
         vy += _gravity * scale * stepT;
         px += vx * stepT;
         py += vy * stepT;
         if (py > gy) break;
         canvas.drawCircle(
           Offset(px, py),
-          3.2 * scale,
-          Paint()..color = Colors.white.withValues(alpha: .7 - i * 0.045),
+          (5.5 - i * 0.2) * scale,
+          Paint()..color = Colors.white.withValues(alpha: .85 - i * 0.045),
         );
       }
     }
-    canvas.drawCircle(
-      a,
-      20 * scale,
-      Paint()
-        ..color = Colors.white.withValues(alpha: .5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4,
-    );
-    canvas.drawCircle(a, 6 * scale, Paint()..color = Colors.white.withValues(alpha: .8));
+    final joint = a + Offset(0, 6 * scale);
+    final forkL = a + Offset(-17 * scale, -12 * scale);
+    final forkR = a + Offset(17 * scale, -12 * scale);
+    final wood = Paint()
+      ..color = const Color(0xFFC79A66)
+      ..strokeWidth = 7 * scale
+      ..strokeCap = StrokeCap.round;
+    final woodShade = Paint()
+      ..color = const Color(0xFF7A5232).withValues(alpha: .55)
+      ..strokeWidth = 2 * scale
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(a.dx, gy), Offset(a.dx, gy + 6 * scale), Paint()
+      ..color = Colors.white.withValues(alpha: .5)
+      ..strokeWidth = 3 * scale);
+    canvas.drawLine(Offset(a.dx, gy), joint, wood);
+    canvas.drawLine(joint, forkL, wood);
+    canvas.drawLine(joint, forkR, wood);
+    canvas.drawLine(Offset(a.dx + 2 * scale, gy), Offset(a.dx + 2 * scale, joint.dy - 4 * scale), woodShade);
+    canvas.drawCircle(joint, 5 * scale, Paint()..color = const Color(0xFFEDE6D6));
+    // ip: iki çatal ucu ↔ pozu
+    final cord = Path()
+      ..moveTo(forkL.dx, forkL.dy)
+      ..lineTo(pouch.dx, pouch.dy)
+      ..lineTo(forkR.dx, forkR.dy);
+    canvas.drawPath(cord, Paint()
+      ..color = const Color(0xFF2B1D16)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.4 * scale
+      ..strokeJoin = StrokeJoin.round);
+    canvas.drawPath(cord, Paint()
+      ..color = const Color(0xFFE3D2B4).withValues(alpha: .6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2);
+    // pozu: gülle hazır (uçarken boş kese)
+    canvas.drawCircle(pouch, 11 * scale, Paint()..color = const Color(0xFF6B4A2E));
+    canvas.drawCircle(pouch, 11 * scale, Paint()
+      ..color = const Color(0xFFC79A66).withValues(alpha: .8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6);
+    if (ball == null && shots > 0) {
+      final sway = math.sin(time * 3) * 2 * scale;
+      canvas.drawCircle(pouch + Offset(sway, 0), 14 * scale, Paint()
+        ..color = const Color(0xFFFFE9A8).withValues(alpha: .18));
+      canvas.drawCircle(pouch + Offset(sway, 0), 9 * scale, Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: const [Color(0xFFFFF6D8), Color(0xFFE0A83A)],
+        ).createShader(Rect.fromCircle(center: pouch, radius: 9 * scale)));
+    }
+    // nişan ipucu: sapan → kule yönünde soluk ok (ilk atışa kadar)
+    if (toppled == 0 && ball == null && s == null) {
+      final from = a + Offset(34 * scale, -30 * scale);
+      final to = Offset(towerX - blockW * 1.6, gy - blockW * 1.2);
+      canvas.drawLine(from, to, Paint()
+        ..color = Colors.white.withValues(alpha: .22 + .12 * math.sin(time * 4))
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round);
+      final dir = (to - from) / (to - from).distance;
+      final n = Offset(-dir.dy, dir.dx);
+      canvas.drawPath(
+          Path()
+            ..moveTo(to.dx, to.dy)
+            ..lineTo(to.dx - dir.dx * 12 * scale + n.dx * 6 * scale,
+                to.dy - dir.dy * 12 * scale + n.dy * 6 * scale)
+            ..lineTo(to.dx - dir.dx * 12 * scale - n.dx * 6 * scale,
+                to.dy - dir.dy * 12 * scale - n.dy * 6 * scale)
+            ..close(),
+          Paint()..color = Colors.white.withValues(alpha: .4));
+    }
 
     // bloklar
     for (final blk in blocks) {
@@ -427,6 +486,12 @@ class WreckingCrewGame implements MiniGame, DragGame {
             ],
           ).createShader(r),
       );
+      canvas.drawLine(
+          Offset(r.left + 4, r.top + 2), Offset(r.right - 4, r.top + 2),
+          Paint()
+            ..color = Colors.white.withValues(alpha: blk.still ? .38 : .2)
+            ..strokeWidth = 1.6
+            ..strokeCap = StrokeCap.round);
       canvas.drawRRect(
         RRect.fromRectAndRadius(r, const Radius.circular(4)),
         Paint()
@@ -463,13 +528,16 @@ class WreckingCrewGame implements MiniGame, DragGame {
       );
     }
 
-    // kalan mermiler
+    // kalan mermiler: sapana yakın, altın gülle ikonları
     for (var i = 0; i < shots; i++) {
-      canvas.drawCircle(
-        Offset(24 * scale + i * 22 * scale, h - 26 * scale),
-        6 * scale,
-        Paint()..color = const Color(0xFFFFE9A8),
-      );
+      final c = Offset(30 * scale + i * 30 * scale, h - 36 * scale);
+      canvas.drawCircle(c, 11 * scale, Paint()
+        ..color = const Color(0xFFFFE9A8).withValues(alpha: .16));
+      canvas.drawCircle(c, 8 * scale, Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: const [Color(0xFFFFF6D8), Color(0xFFE0A83A)],
+        ).createShader(Rect.fromCircle(center: c, radius: 8 * scale)));
     }
 
     canvas.restore();

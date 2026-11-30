@@ -52,9 +52,10 @@ class LightBeamGame implements MiniGame {
   @override
   bool get isOver => _over;
 
-  double get boardX => 24 * scale;
-  double get boardY => 100 * scale;
-  double get cell => math.min((w - 48 * scale) / cols, (h - 260 * scale) / rows);
+  /// Tahta oyun bandında (HUD ↔ ufuk) ortalanır; soldaki kaynak prizmasına pay.
+  double get cell => math.min((w - 64 * scale) / cols, (h - 250 * scale) / rows);
+  double get boardX => (w - cols * cell) / 2 + 8 * scale;
+  double get boardY => 100 * scale + math.max(0.0, (h - 260 * scale - rows * cell) / 2);
 
   @override
   void resize(double vw, double vh) {
@@ -295,7 +296,14 @@ class LightBeamGame implements MiniGame {
     SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.8);
 
     canvas.save();
-    // ızgara
+    // tahta çerçevesi + ızgara
+    final board = Rect.fromLTWH(boardX, boardY, cols * cell, rows * cell);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(board.inflate(8 * scale), Radius.circular(14 * scale)),
+        Paint()
+          ..color = const Color(0xFF0B1220).withValues(alpha: .28)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1);
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
         final rect = Rect.fromLTWH(boardX + c * cell, boardY + r * cell,
@@ -303,12 +311,12 @@ class LightBeamGame implements MiniGame {
         canvas.drawRRect(
           RRect.fromRectAndRadius(rect, Radius.circular(cell * 0.16)),
           Paint()
-            ..color = Colors.white.withValues(alpha: .035)
+            ..color = Colors.white.withValues(alpha: .05)
             ..style = PaintingStyle.fill);
         canvas.drawRRect(
           RRect.fromRectAndRadius(rect, Radius.circular(cell * 0.16)),
           Paint()
-            ..color = Colors.white.withValues(alpha: .08)
+            ..color = Colors.white.withValues(alpha: .13)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1);
       }
@@ -343,47 +351,46 @@ class LightBeamGame implements MiniGame {
             ..strokeCap = StrokeCap.round);
     }
 
-    // kaynak prizması
-    final src = Offset(boardX - cell * 0.28,
+    // kaynak prizması: soldan tahtaya ışık veren üçgen
+    final src = Offset(boardX - cell * 0.30,
         boardY + (sourceCell ~/ cols) * cell + cell / 2);
-    canvas.drawCircle(src, 7 * scale,
-        Paint()..color = Colors.white);
-    canvas.drawCircle(
-        src,
-        11 * scale,
-        Paint()
-          ..color = Colors.white.withValues(alpha: .3)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    final pr = cell * 0.26;
+    final prism = Path()
+      ..moveTo(src.dx - pr * 0.9, src.dy - pr)
+      ..lineTo(src.dx + pr * 0.8, src.dy)
+      ..lineTo(src.dx - pr * 0.9, src.dy + pr)
+      ..close();
+    canvas.drawPath(prism, Paint()
+      ..color = _hsl(theme.glow.toDouble(), 95, 70).withValues(alpha: .35)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+    canvas.drawPath(prism, Paint()
+      ..shader = LinearGradient(
+        colors: [Colors.white, _hsl(theme.glow.toDouble(), 90, 62)],
+      ).createShader(prism.getBounds()));
+    canvas.drawPath(prism, Paint()
+      ..color = Colors.white.withValues(alpha: .8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4);
 
-    // aynalar
+    // aynalar: kalın metal çubuk + topuz
     for (final m in mirrors) {
       final p = _rcOf(m.cell);
       final cx = boardX + p.dx * cell + cell / 2;
       final cy = boardY + p.dy * cell + cell / 2;
-      final half = cell * 0.34;
-      canvas.drawLine(
-          m.slash
-              ? Offset(cx - half, cy + half)
-              : Offset(cx - half, cy - half),
-          m.slash
-              ? Offset(cx + half, cy - half)
-              : Offset(cx + half, cy + half),
-          Paint()
-            ..color = const Color(0xFFBFE9FF)
-            ..strokeWidth = 3.4
-            ..strokeCap = StrokeCap.round
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
-      canvas.drawLine(
-          m.slash
-              ? Offset(cx - half, cy + half)
-              : Offset(cx - half, cy - half),
-          m.slash
-              ? Offset(cx + half, cy - half)
-              : Offset(cx + half, cy + half),
-          Paint()
-            ..color = Colors.white
-            ..strokeWidth = 1.4
-            ..strokeCap = StrokeCap.round);
+      final half = cell * 0.36;
+      final a = m.slash ? Offset(cx - half, cy + half) : Offset(cx - half, cy - half);
+      final b = m.slash ? Offset(cx + half, cy - half) : Offset(cx + half, cy + half);
+      final bar = Rect.fromCircle(center: Offset(cx, cy), radius: half * 1.15);
+      canvas.drawLine(a, b, Paint()
+        ..color = const Color(0xFF8FD9FF).withValues(alpha: .45)
+        ..strokeWidth = cell * 0.16
+        ..strokeCap = StrokeCap.round);
+      canvas.drawLine(a, b, Paint()
+        ..strokeWidth = cell * 0.08
+        ..strokeCap = StrokeCap.round
+        ..shader = LinearGradient(colors: const [Color(0xFFE8F7FF), Color(0xFF7FB6E0)])
+            .createShader(bar));
+      canvas.drawCircle(Offset(cx, cy), cell * 0.05, Paint()..color = Colors.white);
     }
 
     // hedef kristal — huzme vardığında parlar
@@ -391,19 +398,26 @@ class LightBeamGame implements MiniGame {
     final tc = Offset(boardX + tp.dx * cell + cell / 2,
         boardY + tp.dy * cell + cell / 2);
     final lit = beamCells.contains(targetCell);
-    canvas.drawCircle(
-        tc,
-        cell * 0.3,
-        Paint()
-          ..color = lit
-              ? const Color(0xFFB9FFC9).withValues(alpha: .9)
-              : Colors.white.withValues(alpha: .18)
-          ..maskFilter =
-              MaskFilter.blur(BlurStyle.normal, lit ? 12 : 4));
-    canvas.drawCircle(
-        tc,
-        cell * 0.16,
-        Paint()..color = lit ? Colors.white : Colors.white.withValues(alpha: .4));
+    final kr = cell * (lit ? 0.32 : 0.26);
+    final crystal = Path()
+      ..moveTo(tc.dx, tc.dy - kr)
+      ..lineTo(tc.dx + kr * 0.7, tc.dy)
+      ..lineTo(tc.dx, tc.dy + kr)
+      ..lineTo(tc.dx - kr * 0.7, tc.dy)
+      ..close();
+    canvas.drawPath(crystal, Paint()
+      ..color = (lit ? const Color(0xFFB9FFC9) : Colors.white).withValues(alpha: lit ? .5 : .12)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, lit ? 14 : 5));
+    canvas.drawPath(crystal, Paint()
+      ..shader = RadialGradient(
+        colors: lit
+            ? const [Color(0xFFFFFFFF), Color(0xFF7CFFB2)]
+            : const [Color(0x99FFFFFF), Color(0x33FFFFFF)],
+      ).createShader(crystal.getBounds()));
+    canvas.drawPath(crystal, Paint()
+      ..color = Colors.white.withValues(alpha: lit ? .95 : .45)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4);
 
     // dokunma bütçesi
     final maxB = _refill.toDouble();

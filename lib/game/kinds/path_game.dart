@@ -178,15 +178,18 @@ class PathGame implements MiniGame {
   List<int> _fallbackTrail(int target) =>
       _fallbackWalk.sublist(0, target + 1);
 
+  /// Düğüm merkezleri 3x3 ızgarada: oyun bandında (HUD ↔ ufuk) ortalanır.
+  /// Eski yerleşim ızgarayı sağa kaydırıyordu (3. sütun x ≈ 1.1w): sağdaki üç
+  /// düğüm ekran dışında kalıyor, dokunulamıyordu.
   void _layout() {
     if (nodes.isEmpty) return;
-    final board = math.min(w * 0.8, h * 0.46);
+    final board = math.min(w * 0.84, h * 0.46);
     final left = (w - board) / 2;
-    final top = h * 0.26;
+    final top = h * 0.45 - board / 2; // alt sıra silüetin üstünde kalsın
     final step = board / 2;
     for (final n in nodes) {
-      n.x = left + n.gc * step + step / 2;
-      n.y = top + n.gr * step + step / 2;
+      n.x = left + n.gc * step;
+      n.y = top + n.gr * step;
     }
   }
 
@@ -317,33 +320,65 @@ class PathGame implements MiniGame {
           (_rng.nextDouble() - 0.5) * shake);
     }
 
-    // kenarlar: çizilmiş olanlar parlak, kalanlar soluk
+    // kenarlar: altlık ray + ince çizgi; çizilmiş olanlar neon yeşil
     for (final e in edges) {
       final a = nodes[e.a], b = nodes[e.b];
+      canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), Paint()
+        ..color = Colors.white.withValues(alpha: .07)
+        ..strokeWidth = 9 * scale
+        ..strokeCap = StrokeCap.round);
+      if (e.traced) {
+        canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), Paint()
+          ..color = const Color(0xFF7CFFB2).withValues(alpha: .45)
+          ..strokeWidth = 13 * scale
+          ..strokeCap = StrokeCap.round);
+      }
       canvas.drawLine(
         Offset(a.x, a.y),
         Offset(b.x, b.y),
         Paint()
           ..color = e.traced
-              ? const Color(0xFF7CFFB2).withValues(alpha: .95)
-              : Colors.white.withValues(alpha: .18)
-          ..strokeWidth = e.traced ? 6 * scale : 2.4 * scale
-          ..strokeCap = StrokeCap.round
-          ..maskFilter =
-              e.traced ? const MaskFilter.blur(BlurStyle.solid, 4) : null,
+              ? const Color(0xFFCFFFE4)
+              : Colors.white.withValues(alpha: .42)
+          ..strokeWidth = e.traced ? 5 * scale : 2.4 * scale
+          ..strokeCap = StrokeCap.round,
       );
     }
 
-    // düğümler
+    // düğümler: mevcut olan camgöbeği, izdeki olanlar yeşil, sıradaki
+    // hamlelerin kapıları nabız atar
+    final cur = current;
     for (final n in nodes) {
-      final isCurrent = current == n.id;
-      canvas.drawCircle(Offset(n.x, n.y), (isCurrent ? 17 : 12) * scale,
-          Paint()..color = isCurrent ? const Color(0xFF46E6FF) : const Color(0x33FFFFFF));
-      canvas.drawCircle(Offset(n.x, n.y), (isCurrent ? 17 : 12) * scale,
-          Paint()
-            ..color = isCurrent ? Colors.white : Colors.white.withValues(alpha: .5)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2);
+      final isCurrent = cur == n.id;
+      final visited = trace.contains(n.id);
+      final open = cur != null &&
+          edges.any((e) => !e.traced && ((e.a == cur && e.b == n.id) || (e.b == cur && e.a == n.id)));
+      final r = (isCurrent ? 22 : 19) * scale;
+      if (open && !isCurrent) {
+        final p = 0.5 + 0.5 * math.sin(time * 6);
+        canvas.drawCircle(Offset(n.x, n.y), r + 7 * scale, Paint()
+          ..color = const Color(0xFF7CFFB2).withValues(alpha: 0.18 + p * 0.30)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5);
+      }
+      if (isCurrent) {
+        canvas.drawCircle(Offset(n.x, n.y), r * 1.7, Paint()
+          ..color = const Color(0xFF46E6FF).withValues(alpha: .25)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+      }
+      canvas.drawCircle(Offset(n.x, n.y), r, Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: isCurrent
+              ? const [Color(0xFFD8FBFF), Color(0xFF2EC8EE)]
+              : visited
+                  ? const [Color(0xFFEFFFF5), Color(0xFF5FD79A)]
+                  : const [Color(0xFF3A4A66), Color(0xFF161E30)],
+        ).createShader(Rect.fromCircle(center: Offset(n.x, n.y), radius: r)));
+      canvas.drawCircle(Offset(n.x, n.y), r, Paint()
+        ..color = Colors.white.withValues(alpha: isCurrent ? .95 : .55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2);
     }
     canvas.restore();
 

@@ -190,60 +190,126 @@ class RingGame implements MiniGame {
   void render(Canvas canvas, Size size) {
     final theme = _def.theme;
     SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.8);
-    final c = Offset(w / 2, h * 0.44);
-    final R = math.min(w, h) * 0.32;
+    // kadran: genişliğin %80'i, oyun bandında (HUD ↔ ufuk) ortalanır
+    final c = Offset(w / 2, h * 0.46);
+    final R = math.min(w * 0.40, h * 0.27);
+    final band = R * 0.26;
+    final dial = Rect.fromCircle(center: c, radius: R);
+    final glow = theme.glow;
 
     canvas.save();
     if (shake > 0.2) {
       canvas.translate((_rnd.nextDouble() - 0.5) * shake, (_rnd.nextDouble() - 0.5) * shake);
     }
 
-    // dış halka (decor)
-    canvas.drawCircle(c, R * 1.22, Paint()
-      ..color = hslA(theme.glow, 80, 60, 0.10)
+    // kadran çerçevesi: dış çizgi + tikler
+    canvas.drawCircle(c, R * 1.17, Paint()
+      ..color = hslA(glow, 80, 72, 0.25)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4);
+    for (var i = 0; i < 48; i++) {
+      final a = i * math.pi / 24;
+      final long = i % 6 == 0;
+      final r1 = R * 1.17, r2 = R * (long ? 1.10 : 1.135);
+      canvas.drawLine(
+          Offset(c.dx + math.cos(a) * r1, c.dy + math.sin(a) * r1),
+          Offset(c.dx + math.cos(a) * r2, c.dy + math.sin(a) * r2),
+          Paint()
+            ..color = Colors.white.withValues(alpha: long ? 0.45 : 0.16)
+            ..strokeWidth = long ? 2 : 1);
+    }
 
-    // hedef dilim
-    final targetPaint = Paint()
-      ..color = hslA(theme.glow, 95, 62, 0.30)
+    // ray: işaretçinin yolu — hedef dışı koyu (dokunma yok), hedef parlak
+    canvas.drawCircle(c, R, Paint()
+      ..color = const Color(0xFF0B1220).withValues(alpha: 0.40)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = R * 0.20;
-    canvas.drawArc(Rect.fromCircle(center: c, radius: R), targetStart, targetWidth, false, targetPaint);
-    // hedef kenar parıltısı
-    canvas.drawArc(
-        Rect.fromCircle(center: c, radius: R),
-        targetStart,
-        targetWidth,
-        false,
-        Paint()
-          ..color = hslA(theme.glow, 100, 78, 0.9)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 6));
+      ..strokeWidth = band);
+    for (final r in [R - band / 2, R + band / 2]) {
+      canvas.drawCircle(c, r, Paint()
+        ..color = Colors.white.withValues(alpha: 0.10)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1);
+    }
+
+    // hedef dilim: dolu yay + iç ışık + uç çizgileri + nabız halesi
+    final pulse = 0.5 + 0.5 * math.sin(time * 5);
+    canvas.drawArc(dial, targetStart, targetWidth, false, Paint()
+      ..color = hslA(glow, 95, 60, 0.70)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = band);
+    canvas.drawArc(dial, targetStart, targetWidth, false, Paint()
+      ..color = hslA(glow, 100, 84, 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = band * 0.40);
+    canvas.drawArc(dial, targetStart, targetWidth, false, Paint()
+      ..color = hslA(glow, 100, 75, 0.35 + pulse * 0.25)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = band * 1.12
+      ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 10));
+    for (final a in [targetStart, targetStart + targetWidth]) {
+      canvas.drawLine(
+          Offset(c.dx + math.cos(a) * (R - band / 2), c.dy + math.sin(a) * (R - band / 2)),
+          Offset(c.dx + math.cos(a) * (R + band / 2), c.dy + math.sin(a) * (R + band / 2)),
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.85)
+            ..strokeWidth = 2
+            ..strokeCap = StrokeCap.round);
+    }
 
     // merkez çekirdek
-    canvas.drawCircle(c, R * 0.16, Paint()..color = hslA(theme.glow, 90, 70, 0.85));
-    canvas.drawCircle(c, R * 0.30, Paint()
-      ..color = hslA(theme.glow, 90, 70, 0.18)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18));
+    canvas.drawCircle(c, R * 0.36, Paint()
+      ..color = hslA(glow, 90, 70, 0.14)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22));
+    canvas.drawCircle(c, R * 0.24, Paint()
+      ..color = Colors.white.withValues(alpha: 0.22)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1);
+    canvas.drawCircle(c, R * 0.15, Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.3, -0.3),
+        colors: [hslA(glow, 90, 86, 1), hslA(glow, 92, 55, 1)],
+      ).createShader(Rect.fromCircle(center: c, radius: R * 0.15)));
 
-    // işaretçi
-    final px = c.dx + math.cos(angle) * R;
-    final py = c.dy + math.sin(angle) * R;
-    canvas.drawLine(c, Offset(px, py), Paint()
-      ..color = const Color(0xCCFFFFFF)
-      ..strokeWidth = 2.2);
-    canvas.drawCircle(Offset(px, py), 11 * scale, Paint()..color = const Color(0xFFFFFFFF));
-    canvas.drawCircle(Offset(px, py), 17 * scale, Paint()
-      ..color = const Color(0x6646E6FF)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+    // işaretçi: merkezden uca ışın, arkasında incelen kuyruk, uçta çekirdek.
+    // Uç, hedef diliminin içindeyken yeşilimsi parlar (doğru an okunur).
+    final inTarget = _angleWithin(_norm(angle), _norm(targetStart), targetWidth);
+    final tip = c + Offset(math.cos(angle), math.sin(angle)) * R;
+    canvas.drawLine(c, tip, Paint()
+      ..strokeWidth = 3 * scale
+      ..shader = LinearGradient(
+        colors: [Colors.white.withValues(alpha: 0.05), Colors.white.withValues(alpha: 0.9)],
+      ).createShader(Rect.fromPoints(c, tip)));
+    // kuyruk: işaretçinin geldiği yöne doğru üç kademeli yay (incelir, söner)
+    const tail = 0.75, seg = tail / 3;
+    for (var k = 0; k < 3; k++) {
+      final off = tail - seg * k;
+      final start = dirSign > 0 ? angle - off : angle + off - seg;
+      canvas.drawArc(dial, start, seg, false, Paint()
+        ..color = (inTarget ? const Color(0xFFB6FFD9) : const Color(0xFF8FE9FF))
+            .withValues(alpha: 0.22 + k * 0.17)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = band * (0.22 + k * 0.17)
+        ..strokeCap = StrokeCap.butt);
+    }
+    canvas.drawCircle(tip, 20 * scale, Paint()
+      ..color = (inTarget ? const Color(0xFF7CFFB2) : const Color(0xFF46E6FF)).withValues(alpha: 0.30)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
+    canvas.drawCircle(tip, 11 * scale, Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.3, -0.3),
+        colors: [Colors.white, inTarget ? const Color(0xFFB6FFD9) : const Color(0xFFBFEFFF)],
+      ).createShader(Rect.fromCircle(center: tip, radius: 11 * scale)));
+    canvas.drawCircle(tip, 15 * scale, Paint()
+      ..color = Colors.white.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4);
 
     // isabet efektleri (gecikmeli şölen halkaları: negatif life → t 0'da bekler)
     for (final fx in fxs) {
       final t = (fx.life / 0.5).clamp(0.0, 1.0);
       final col = fx.good ? const Color(0xFF7CFFB2) : const Color(0xFFFF5A5A);
-      canvas.drawCircle(c, R * (1 + t * 0.6), Paint()
+      // isabet halkası rayın DIŞINDAN açılır — hedef dilimin üstüne binmez
+      canvas.drawCircle(c, R * (1.2 + t * 0.45), Paint()
         ..color = col.withValues(alpha: (1 - t) * 0.8)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5 * (1 - t) + 1);

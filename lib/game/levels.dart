@@ -388,11 +388,71 @@ const Map<GameKind, KindSpec> kKindSpecs = {
   GameKind.rotFit: KindSpec(GameKind.rotFit, 'DÖNDÜR-GEÇ', '◧', 'Sol veya sağa dokun: şekli duvar deliğine uydurup geç!', 205),
   GameKind.katamariRoll: KindSpec(GameKind.katamariRoll, 'KATAMARİ ROLL', '●', 'Yuvarlan, küçükleri yut, büyü; büyüklere dokunma!', 165),
   GameKind.colorMix: KindSpec(GameKind.colorMix, 'RENK LABI', '◒', 'Kaynağa dokun, damla ekle; hedef rengi tuttur!', 330),
-  GameKind.wreckingCrew: KindSpec(GameKind.wreckingCrew, 'YIKIM EKİBİ', '⚒', 'Nişan dönerken dokun — kuleyi baştan aşağı dök!', 20),
+  GameKind.wreckingCrew: KindSpec(GameKind.wreckingCrew, 'YIKIM EKİBİ', '⚒', 'Geriye çek, bırak — gülle kuleyi baştan aşağı döksün!', 20),
   GameKind.untangle: KindSpec(GameKind.untangle, 'DÜĞÜM ÇÖZ', '⌘', 'Düğüm seç, taşı; kesişme sıfırlanınca çözülür!', 175),
   GameKind.echo: KindSpec(GameKind.echo, 'YANKI', '◍', 'Diziyi dinle, aynı sırayla yankıla!', 300),
   GameKind.lightBeam: KindSpec(GameKind.lightBeam, 'IŞIK HUZMESİ', '✦', 'Aynalara dokun — ışığı kristale ulaştır!', 52),
   GameKind.mirrorTwins: KindSpec(GameKind.mirrorTwins, 'AYNA İKİZ', '⇄', 'Sol/sağ dokun — ikizler ayna adımı atar; çukura düşme!', 262),
+};
+
+/// Benzersizlik matrisi (G4): çekirdek fiil | girdi modeli | zafer türü.
+/// Her türün fiili TEKTİR; iki türün üç alanda da eşleşmesi (kopya) yasaktır.
+const Map<GameKind, (String, String, String)> kKindMechanics = {
+  GameKind.stack: ('hizalı bırak', 'tek düğme', 'sayı'),
+  GameKind.catcher: ('topla-kaç', 'tek düğme', 'sayı'),
+  GameKind.ring: ('işaretçiyi dilimde durdur', 'tek düğme', 'sayı'),
+  GameKind.launch: ('nişanla fırlat', 'bas-tut', 'sayı'),
+  GameKind.merge: ('eşitleri katla', 'seç-koy', 'sayı'),
+  GameKind.path: ('çizgileri tek tur gez', 'hedefli dokunuş', 'bulmaca'),
+  GameKind.sort: ('renkleri ayır', 'seç-koy', 'bulmaca'),
+  GameKind.balance: ('tart', 'sol-sağ', 'süre'),
+  GameKind.defend: ('geleni menzilde kes', 'tek düğme', 'sayı'),
+  GameKind.rhythm: ('notayı çizgide vur', 'tek düğme', 'sayı'),
+  GameKind.colorGate: ('zıpla-geç', 'tek düğme', 'sayı'),
+  GameKind.neonClean: ('yerleştir-patlat', 'seç-koy', 'sayı'),
+  GameKind.encircle: ('çemberle çevrele', 'sürükle', 'sayı'),
+  GameKind.chain: ('zinciri başlat', 'hedefli dokunuş', 'sayı'),
+  GameKind.pinRoute: ('topları yönlendir', 'hedefli dokunuş', 'bulmaca'),
+  GameKind.flowLink: ('uçları bağla', 'seç-koy', 'bulmaca'),
+  GameKind.timeFreeze: ('dondur-süzül', 'bas-tut', 'sayı'),
+  GameKind.rotFit: ('şekli döndür-geç', 'sol-sağ', 'sayı'),
+  GameKind.katamariRoll: ('yuvarlanıp büyü', 'sol-sağ', 'sayı'),
+  GameKind.colorMix: ('rengi karıştır', 'hedefli dokunuş', 'bulmaca'),
+  GameKind.wreckingCrew: ('geriye çek-fırlat', 'sürükle', 'sayı'),
+  GameKind.untangle: ('çözeleştir', 'seç-koy', 'bulmaca'),
+  GameKind.echo: ('hatırla-yankıla', 'hedefli dokunuş', 'bulmaca'),
+  GameKind.lightBeam: ('aynayı çevir', 'hedefli dokunuş', 'bulmaca'),
+  GameKind.mirrorTwins: ('simetrik yürüt', 'sol-sağ', 'bulmaca'),
+};
+
+/// Zihinsel görev ailesi (ne zaman / nereye / neyi / neyi hatırla). Tek bir
+/// aile antolojinin %35'ini aşamaz — yoksa türler birbirine benzemeye başlar.
+const Map<GameKind, String> kKindFamily = {
+  GameKind.stack: 'zamanlama',
+  GameKind.catcher: 'yönlendirme',
+  GameKind.ring: 'zamanlama',
+  GameKind.launch: 'zamanlama',
+  GameKind.merge: 'bulmaca',
+  GameKind.path: 'bulmaca',
+  GameKind.sort: 'bulmaca',
+  GameKind.balance: 'yönlendirme',
+  GameKind.defend: 'zamanlama',
+  GameKind.rhythm: 'zamanlama',
+  GameKind.colorGate: 'zamanlama',
+  GameKind.neonClean: 'bulmaca',
+  GameKind.encircle: 'uzamsal',
+  GameKind.chain: 'zamanlama',
+  GameKind.pinRoute: 'bulmaca',
+  GameKind.flowLink: 'bulmaca',
+  GameKind.timeFreeze: 'yönlendirme',
+  GameKind.rotFit: 'uzamsal',
+  GameKind.katamariRoll: 'yönlendirme',
+  GameKind.colorMix: 'planlama',
+  GameKind.wreckingCrew: 'zamanlama',
+  GameKind.untangle: 'bulmaca',
+  GameKind.echo: 'hafıza',
+  GameKind.lightBeam: 'bulmaca',
+  GameKind.mirrorTwins: 'bulmaca',
 };
 
 /// İlk 5 bölüm = 5 FARKLI tür (hook — C-020).

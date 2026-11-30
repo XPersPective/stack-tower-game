@@ -8,6 +8,7 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -61,10 +62,14 @@ class FlowLinkGame implements MiniGame {
     w = math.max(300, vw);
     h = math.max(480, vh);
     scale = (math.min(w / 460, h / 780)).clamp(0.6, 1.6);
-    final size = math.min(w - 40 * scale, h - 220 * scale);
+    // Görsel yerleşim (kurallar aynı): tahta genişliğin %88'i, oyun bandında
+    // (HUD altı ↔ ufuk çizgisi) DİKEY ORTALANIR; altında bütçe şeridi.
+    final size = math.min(w * 0.88, h - 220 * scale);
     cell = size / cols;
     boardX = (w - size) / 2;
-    boardY = 64 * scale;
+    final bandH = h * 0.8 - kBandTop;
+    final groupH = size + 44 * scale;
+    boardY = kBandTop + math.max(0.0, (bandH - groupH) / 2);
   }
 
   @override
@@ -306,86 +311,235 @@ class FlowLinkGame implements MiniGame {
 
   /* ----------------------------- render ----------------------------- */
 
+  /// HUD'un kapladığı üst bant (px) — kritik öğe konmaz.
+  static const double kBandTop = 94;
+
+  /// Hücre merkezi.
+  Offset _center(int idx) => Offset(
+        boardX + (idx % cols) * cell + cell / 2,
+        boardY + (idx ~/ cols) * cell + cell / 2,
+      );
+
   @override
   void render(Canvas canvas, Size size) {
     // ilk kare resize'tan önce gelebilir — w/h=0 iken çizim NaN üretir
     if (w <= 0 || h <= 0) return;
     final theme = _def.theme;
     final bgRect = Offset.zero & size;
+    final accent = theme.glow.toDouble();
     SceneKit.backdropFor(canvas, size, def: _def, time: time, horizon: 0.8);
-
     canvas.save();
-    if (shake > 0.2) {
-      canvas.translate(0, 0);
-    }
 
-    // ızgara
+    final bw = cols * cell, bh = rows * cell;
+    final boardRect = Rect.fromLTWH(boardX, boardY, bw, bh);
+    final radius = cell * 0.2;
+    final panel = RRect.fromRectAndRadius(
+        boardRect.inflate(9), Radius.circular(radius + 8));
+
+    // 1) tahta arkası ışık havuzu (radial gradyan — büyük alanda blur yok)
+    final pc = boardRect.center;
+    final gr = math.max(bw, bh) * 0.8;
+    canvas.drawCircle(
+        pc,
+        gr,
+        Paint()
+          ..shader = ui.Gradient.radial(pc, gr, [
+            SceneKit.hsl(accent, 85, 62, .22),
+            SceneKit.hsl(accent, 85, 58, .07),
+            SceneKit.hsl(accent, 85, 58, 0),
+          ], [
+            0,
+            .5,
+            1
+          ]));
+
+    // 2) yarı saydam cam panel (fon görünür kalır)
+    canvas.drawRRect(
+        panel,
+        Paint()
+          ..shader = ui.Gradient.linear(boardRect.topCenter, boardRect.bottomCenter, [
+            Colors.white.withValues(alpha: .11),
+            Colors.white.withValues(alpha: .035),
+          ]));
+    canvas.drawRRect(
+        panel,
+        Paint()
+          ..color = Colors.white.withValues(alpha: .18)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2);
+    // üst kenar ışık çizgisi
+    final capL = Offset(boardRect.left + 24, boardRect.top - 9);
+    final capR = Offset(boardRect.right - 24, boardRect.top - 9);
+    canvas.drawLine(
+        capL,
+        capR,
+        Paint()
+          ..strokeWidth = 1.6
+          ..shader = ui.Gradient.linear(capL, capR, [
+            Colors.white.withValues(alpha: 0),
+            Colors.white.withValues(alpha: .5),
+            Colors.white.withValues(alpha: 0),
+          ], [
+            0,
+            .5,
+            1
+          ]));
+
+    // 3) ızgara — yumuşak cam hücreler
+    final cellFill = Paint()..color = Colors.white.withValues(alpha: .05);
+    final cellLine = Paint()
+      ..color = Colors.white.withValues(alpha: .08)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final cellR = Radius.circular(radius);
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
-        final rect = Rect.fromLTWH(boardX + c * cell + 1.5,
-            boardY + r * cell + 1.5, cell - 3, cell - 3);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(cell * 0.18)),
-          Paint()..color = Colors.white.withValues(alpha: .04),
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(cell * 0.18)),
-          Paint()
-            ..color = Colors.white.withValues(alpha: .1)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1,
-        );
+        final rect = RRect.fromRectAndRadius(
+            Rect.fromLTWH(boardX + c * cell + 3, boardY + r * cell + 3,
+                cell - 6, cell - 6),
+            cellR);
+        canvas.drawRRect(rect, cellFill);
+        canvas.drawRRect(rect, cellLine);
       }
     }
 
-    // tamamlanan yollar — kalın neon boru
+    // 4) çift rozetleri (tahta üstü): kalan / biten çiftler bir bakışta
+    final chipY = boardY - 9 - 30;
+    if (chipY - 14 > kBandTop && pairs.isNotEmpty) {
+      const chipW = 54.0, chipH = 22.0, gap = 10.0;
+      final total = pairs.length * chipW + (pairs.length - 1) * gap;
+      var x = w / 2 - total / 2;
+      for (var i = 0; i < pairs.length; i++) {
+        final p = pairs[i];
+        final hue = p.color.toDouble();
+        final on = p.done || selPair == i;
+        final rr = RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, chipY - chipH / 2, chipW, chipH),
+            const Radius.circular(11));
+        canvas.drawRRect(
+            rr,
+            Paint()
+              ..color = Colors.white.withValues(alpha: on ? .16 : .06));
+        canvas.drawRRect(
+            rr,
+            Paint()
+              ..color = (on ? SceneKit.hsl(hue, 100, 72) : Colors.white)
+                  .withValues(alpha: on ? .9 : .16)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.2);
+        final cy = chipY;
+        // köprü: bitmediyse kesik, bittiyse dolgun
+        final bridge = Paint()
+          ..color = SceneKit.hsl(hue, 100, 64, p.done ? 1 : .45)
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round;
+        if (p.done) {
+          canvas.drawLine(Offset(x + 13, cy), Offset(x + chipW - 13, cy), bridge);
+        } else {
+          for (var k = 0; k < 4; k++) {
+            final bx = x + 16 + k * 7;
+            canvas.drawLine(Offset(bx, cy), Offset(bx + 3, cy), bridge);
+          }
+        }
+        for (final dx in [13.0, chipW - 13]) {
+          canvas.drawCircle(Offset(x + dx, cy), 5.5,
+              Paint()..color = SceneKit.hsl(hue, 100, 66));
+        }
+        x += chipW + gap;
+      }
+    }
+
+    // 5) tamamlanan yollar — kalın neon tüp + akan kıvılcım
     for (final path in donePaths) {
-      _drawPath(canvas, path, pairs.firstWhere((p) => p.done && _samePath(p, path)).color,
+      _drawPath(canvas, path,
+          pairs.firstWhere((p) => p.done && _samePath(p, path)).color,
           locked: true);
     }
 
-    // aktif yol — nabız
+    // 6) aktif yol — nabız + hedefe kılavuz
     if (selPair != null && activePath.isNotEmpty) {
-      final pulse = 0.7 + 0.3 * math.sin(time * 6);
+      final pulse = 0.78 + 0.22 * math.sin(time * 6);
       _drawPath(canvas, activePath, pairs[selPair!].color,
           locked: false, alpha: pulse);
+      final head = _center(activePath.last);
+      final goal = _center(pairs[selPair!].end);
+      final seg = goal - head;
+      final len = seg.distance;
+      if (len > cell * 0.8) {
+        final dir = seg / len;
+        final guide = Paint()
+          ..color = SceneKit.hsl(pairs[selPair!].color, 100, 80, .55 * pulse)
+          ..strokeWidth = 2.4
+          ..strokeCap = StrokeCap.round;
+        // parmak ucundan başla; hedef halkasının dışında bitir
+        final from = head + dir * (cell * 0.42);
+        final to = goal - dir * (cell * 0.42);
+        final n = ((to - from).distance / 12).floor();
+        for (var k = 0; k <= n; k++) {
+          final q = Offset.lerp(from, to, k / math.max(1, n))!;
+          canvas.drawCircle(q, 1.9, guide);
+        }
+      }
+      // imleç halkası
+      final cr = cell * (0.40 + 0.03 * math.sin(time * 8));
+      canvas.drawCircle(
+          head,
+          cr,
+          Paint()
+            ..color = Colors.white.withValues(alpha: .85 * pulse)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4);
     }
 
-    // uç noktalar — parlak çekirdek
-    for (final p in pairs) {
+    // 7) uç noktalar — büyük ışıklı düğümler
+    for (var i = 0; i < pairs.length; i++) {
+      final p = pairs[i];
       for (final idx in [p.start, p.end]) {
-        final c = Offset(
-            boardX + (idx % cols) * cell + cell / 2,
-            boardY + (idx ~/ cols) * cell + cell / 2);
-        canvas.drawCircle(c, cell * 0.2,
-            Paint()..color = _hsl(p.color.toDouble(), 95, 65));
-        canvas.drawCircle(
-            c,
-            cell * 0.2,
-            Paint()
-              ..color = Colors.white.withValues(alpha: .8)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.4);
+        final active = selPair == i && activePath.isNotEmpty && activePath.first == idx;
+        _drawEndpoint(canvas, _center(idx), p.color, done: p.done, active: active);
       }
     }
 
-    // hamle bütçesi şeridi (tahta altı)
+    // 8) hamle bütçesi şeridi (tahta altı)
     final budgetMax = rows * cols * 3;
-    final bw = (cols * cell) * (_budget / budgetMax).clamp(0.0, 1.0);
+    final frac = (_budget / budgetMax).clamp(0.0, 1.0);
+    const barH = 10.0;
+    final barTop = boardY + bh + 9 + 13 * scale;
+    final track = RRect.fromRectAndRadius(
+        Rect.fromLTWH(boardX, barTop, bw, barH), const Radius.circular(5));
+    canvas.drawRRect(track, Paint()..color = Colors.white.withValues(alpha: .10));
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          Rect.fromLTWH(boardX, boardY + rows * cell + 10, cols * cell, 5),
-          const Radius.circular(3)),
-      Paint()..color = Colors.white.withValues(alpha: .1),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          Rect.fromLTWH(boardX, boardY + rows * cell + 10, bw, 5),
-          const Radius.circular(3)),
-      Paint()
-        ..color = _hsl(theme.glow.toDouble(), 90, 62)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-    );
+        track,
+        Paint()
+          ..color = Colors.white.withValues(alpha: .16)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1);
+    for (var k = 1; k < 4; k++) {
+      final tx = boardX + bw * k / 4;
+      canvas.drawLine(Offset(tx, barTop + 2), Offset(tx, barTop + barH - 2),
+          Paint()..color = Colors.black.withValues(alpha: .22)..strokeWidth = 1.2);
+    }
+    if (frac > 0) {
+      final low = frac < 0.22;
+      final pulse = low ? .65 + .35 * math.sin(time * 10) : 1.0;
+      final fillRect = Rect.fromLTWH(boardX, barTop, math.max(barH, bw * frac), barH);
+      final c0 = low ? SceneKit.hsl(6, 100, 56) : SceneKit.hsl(accent, 92, 52);
+      final c1 = low ? SceneKit.hsl(34, 100, 64) : SceneKit.hsl(accent, 75, 82);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(fillRect, const Radius.circular(5)),
+          Paint()
+            ..shader = ui.Gradient.linear(
+                fillRect.bottomLeft, fillRect.topRight, [c0, c1]));
+      final tip = Offset(fillRect.right, barTop + barH / 2);
+      canvas.drawCircle(
+          tip,
+          13,
+          Paint()
+            ..shader = ui.Gradient.radial(tip, 13, [
+              c1.withValues(alpha: .7 * pulse),
+              c1.withValues(alpha: 0),
+            ]));
+    }
 
     canvas.restore();
     if (flash > 0) {
@@ -394,36 +548,109 @@ class FlowLinkGame implements MiniGame {
     }
   }
 
+  /// Neon uç düğüm: hale + dış halka + gradyan çekirdek.
+  void _drawEndpoint(Canvas canvas, Offset c, int hue,
+      {required bool done, required bool active}) {
+    final er = cell * 0.30;
+    final hr = er * (active ? 2.7 + 0.25 * math.sin(time * 7) : 2.3);
+    canvas.drawCircle(
+        c,
+        hr,
+        Paint()
+          ..shader = ui.Gradient.radial(c, hr, [
+            SceneKit.hsl(hue, 100, 64, .46),
+            SceneKit.hsl(hue, 100, 58, .15),
+            SceneKit.hsl(hue, 100, 58, 0),
+          ], [
+            0,
+            .42,
+            1
+          ]));
+    canvas.drawCircle(
+        c,
+        er + 2.6,
+        Paint()
+          ..color = Colors.white.withValues(alpha: done ? .95 : .78)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2);
+    canvas.drawCircle(
+        c,
+        er,
+        Paint()
+          ..shader = ui.Gradient.radial(c - Offset(er * .35, er * .4), er * 1.5, [
+            SceneKit.hsl(hue, 100, 88),
+            SceneKit.hsl(hue, 96, 62),
+            SceneKit.hsl(hue, 92, 44),
+          ], [
+            0,
+            .5,
+            1
+          ]));
+    if (done) {
+      canvas.drawCircle(
+          c,
+          er * 0.46,
+          Paint()
+            ..color = Colors.white.withValues(alpha: .9)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.6);
+    }
+    canvas.drawCircle(c - Offset(er * .34, er * .4), er * 0.2,
+        Paint()..color = Colors.white.withValues(alpha: .92));
+  }
+
   bool _samePath(FlowPair p, List<int> path) => p.start == path.first && p.end == path.last;
 
+  /// Neon tüp: dış hale → renkli gövde → parlak çekirdek → beyaz iç ışık.
+  /// Hale geniş/düşük alfalı vuruşlarla kurulur (MaskFilter.blur yok).
   void _drawPath(Canvas canvas, List<int> path, int hue,
       {required bool locked, double alpha = 1}) {
     if (path.length < 2) return;
-    final paint = Paint()
-      ..color = _hsl(hue.toDouble(), 90, 60).withValues(alpha: .5 * alpha)
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = cell * 0.42
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, locked ? 4 : 6);
     final line = Path();
     for (var i = 0; i < path.length; i++) {
-      final c = Offset(
-          boardX + (path[i] % cols) * cell + cell / 2,
-          boardY + (path[i] ~/ cols) * cell + cell / 2);
+      final c = _center(path[i]);
       i == 0 ? line.moveTo(c.dx, c.dy) : line.lineTo(c.dx, c.dy);
     }
-    canvas.drawPath(line, paint);
-    // iç çekirdek
-    final core = Paint()
-      ..color = _hsl(hue.toDouble(), 95, 70).withValues(alpha: .85 * alpha)
+    final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = cell * 0.2;
-    canvas.drawPath(line, core);
+      ..strokeJoin = StrokeJoin.round;
+    stroke.color = SceneKit.hsl(hue, 100, 60, .13 * alpha);
+    stroke.strokeWidth = cell * 0.74;
+    canvas.drawPath(line, stroke);
+    stroke.color = SceneKit.hsl(hue, 96, 56, .5 * alpha);
+    stroke.strokeWidth = cell * 0.46;
+    canvas.drawPath(line, stroke);
+    stroke.color = SceneKit.hsl(hue, 100, 66, alpha);
+    stroke.strokeWidth = cell * 0.27;
+    canvas.drawPath(line, stroke);
+    stroke.color = Colors.white.withValues(alpha: .5 * alpha);
+    stroke.strokeWidth = cell * 0.08;
+    canvas.drawPath(line, stroke);
+
+    // akan kıvılcım: yolda ilerleyen beyaz ışık
+    final segs = path.length - 1;
+    final n = segs >= 3 ? 2 : 1;
+    for (var k = 0; k < n; k++) {
+      final u = ((time * (locked ? 0.32 : 0.55)) + k / n) % 1.0 * segs;
+      final i = u.floor().clamp(0, segs - 1);
+      final f = u - i;
+      final a = _center(path[i]), b = _center(path[i + 1]);
+      final p = Offset(a.dx + (b.dx - a.dx) * f, a.dy + (b.dy - a.dy) * f);
+      final sr = cell * 0.3;
+      canvas.drawCircle(
+          p,
+          sr,
+          Paint()
+            ..shader = ui.Gradient.radial(p, sr, [
+              Colors.white.withValues(alpha: .9 * alpha),
+              SceneKit.hsl(hue, 100, 80, .3 * alpha),
+              SceneKit.hsl(hue, 100, 80, 0),
+            ], [
+              0,
+              .35,
+              1
+            ]));
+    }
   }
 }
-
-/// HSL yardımcısı.
-Color _hsl(double hue, double sat, double light) =>
-    HSLColor.fromAHSL(1, hue % 360, sat / 100, light / 100).toColor();

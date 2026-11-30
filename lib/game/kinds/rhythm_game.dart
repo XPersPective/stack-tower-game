@@ -227,43 +227,89 @@ class RhythmGame implements MiniGame {
           (_rnd.nextDouble() - 0.5) * shake, (_rnd.nextDouble() - 0.5) * shake);
     }
 
-    // şerit kılavuzları
+    // şeritler: soluk ray + neon çekirdek + tepede meme
     for (var l = 0; l < 3; l++) {
       final lx = w / 2 + (l - 1) * w * 0.26;
-      canvas.drawLine(
-          Offset(lx, h * 0.12), Offset(lx, lineY),
-          Paint()..color = Colors.white.withValues(alpha: .07)..strokeWidth = 2);
+      canvas.drawLine(Offset(lx, h * 0.15), Offset(lx, lineY), Paint()
+        ..color = Colors.white.withValues(alpha: .05)
+        ..strokeWidth = 28 * scale
+        ..strokeCap = StrokeCap.round);
+      canvas.drawLine(Offset(lx, h * 0.15), Offset(lx, lineY), Paint()
+        ..color = _hslA(theme.glow, 90, 72, .40)
+        ..strokeWidth = 1.6);
+      canvas.drawCircle(Offset(lx, h * 0.15), 5 * scale,
+          Paint()..color = _hslA(theme.glow, 90, 78, .85));
     }
 
     // vuruş çizgisi — vuruşta nabız atar (C-023: eyleme anında yanıt)
     final pulse = 1.0 - (beatT / beat).clamp(0.0, 1.0);
     final lineA = 0.55 + pulse * 0.4;
+    // isabet penceresi bandı: içten aydınlık, kenarları ince
+    final band = Rect.fromLTRB(
+        w * 0.1, lineY - tolY - noteR, w * 0.9, lineY + tolY + noteR);
+    canvas.drawRect(
+        band,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.white.withValues(alpha: 0),
+              _hslA(theme.glow, 100, 70, .12 + pulse * .08),
+              Colors.white.withValues(alpha: 0),
+            ],
+          ).createShader(band));
+    for (final y in [band.top, band.bottom]) {
+      canvas.drawLine(Offset(w * 0.1, y), Offset(w * 0.9, y), Paint()
+        ..color = Colors.white.withValues(alpha: .16)
+        ..strokeWidth = 1);
+    }
     canvas.drawLine(
-        Offset(w * 0.1, lineY), Offset(w * 0.9, lineY),
+        Offset(w * 0.08, lineY), Offset(w * 0.92, lineY),
         Paint()
           ..color = _hslA(theme.glow, 100, 70, lineA)
-          ..strokeWidth = 3 + pulse * 2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 4));
-    // isabet penceresi bandı
-    canvas.drawRect(
-        Rect.fromPoints(
-            Offset(w * 0.12, lineY - tolY - noteR), Offset(w * 0.88, lineY + tolY + noteR)),
-        Paint()..color = Colors.white.withValues(alpha: .05));
+          ..strokeWidth = 3 + pulse * 3
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 5));
+    canvas.drawLine(
+        Offset(w * 0.08, lineY), Offset(w * 0.92, lineY),
+        Paint()
+          ..color = Colors.white.withValues(alpha: .55 + pulse * .45)
+          ..strokeWidth = 1.2);
 
-    // notalar (neon küreler)
+    // notalar: kuyruklu neon küreler — pencereye girince parlar
     for (final n in notes) {
       final near = (n.y - lineY).abs() <= tolY + noteR;
+      final nr = noteR * 1.25;
+      final tail = Rect.fromPoints(Offset(n.x - 1, n.y - nr * 2.8), Offset(n.x + 1, n.y - nr * 0.5));
+      canvas.drawLine(Offset(n.x, n.y - nr * 2.8), Offset(n.x, n.y - nr * 0.5), Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.white.withValues(alpha: 0), _hslA(theme.glow, 95, 78, .7)],
+        ).createShader(tail)
+        ..strokeWidth = nr * 0.9
+        ..strokeCap = StrokeCap.round);
       canvas.drawCircle(
-          Offset(n.x, n.y), noteR * 1.8,
+          Offset(n.x, n.y), nr * 1.9,
           Paint()
-            ..color = _hslA(theme.glow, 95, 65, near ? .34 : .18)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+            ..color = _hslA(theme.glow, 95, 70, near ? .5 : .32)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
       canvas.drawCircle(
-          Offset(n.x, n.y), noteR,
+          Offset(n.x, n.y), nr,
           Paint()
-            ..color = near ? Colors.white : _hslC(theme.glow, 90, 68)
-            ..style = near ? PaintingStyle.fill : PaintingStyle.stroke
-            ..strokeWidth = 2.2);
+            ..shader = RadialGradient(
+              center: const Alignment(-0.3, -0.3),
+              colors: near
+                  ? const [Color(0xFFFFFFFF), Color(0xFFCFFAFF)]
+                  : [_hslC(theme.glow, 70, 92), _hslC(theme.glow, 92, 62)],
+            ).createShader(Rect.fromCircle(center: Offset(n.x, n.y), radius: nr)));
+      canvas.drawCircle(
+          Offset(n.x, n.y), nr,
+          Paint()
+            ..color = Colors.white.withValues(alpha: near ? .95 : .6)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2);
     }
 
     // isabet patlamaları

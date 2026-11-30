@@ -241,56 +241,110 @@ class KatamariRollGame implements MiniGame {
     canvas.drawLine(Offset(0, h * 0.2), Offset(0, h), edge);
     canvas.drawLine(Offset(arenaW, h * 0.2), Offset(arenaW, h), edge);
 
-    // bloklar — yuvarlana yuvarlana bekleyen küpler
+    // zemin: topun yuvarlandığı yüzey
+    final gy = y + ballR * 1.1;
+    canvas.drawRect(
+        Rect.fromLTRB(-camX, gy, w - camX, gy + h * 0.16),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white.withValues(alpha: .10), Colors.white.withValues(alpha: 0)],
+          ).createShader(Rect.fromLTRB(0, gy, w, gy + h * 0.16)));
+    canvas.drawLine(
+        Offset(-camX, gy), Offset(w - camX, gy),
+        Paint()
+          ..color = _hsl(theme.glow.toDouble(), 90, 70).withValues(alpha: .55)
+          ..strokeWidth = 2);
+
+    // bloklar — 2.5D küpler; topunkinden büyük olanlar kızıl (tehlike)
     for (final b in blocks) {
-      final br = 8.0 + b.size * 5.5 * scale;
+      final br = 8.0 + b.size * 5.5 * scale; // çarpışma yarıçapı = görsel yarıçap
       final wobble = math.sin(b.wob) * 0.06;
+      final big = b.size > ballSize;
       canvas.save();
       canvas.translate(b.x, b.y);
       canvas.rotate(wobble);
-      final rect = Rect.fromCenter(center: Offset.zero, width: br * 2, height: br * 2);
-      final big = b.size > ballSize;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(br * 0.3)),
-        Paint()
-          ..color = big
-              ? Colors.redAccent.withValues(alpha: .5)
-              : _hsl(b.hue.toDouble(), 85, 55).withValues(alpha: .8),
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(br * 0.3)),
-        Paint()
-          ..color = big
-              ? Colors.white.withValues(alpha: .75)
-              : Colors.white.withValues(alpha: .35)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = big ? 1.8 : 1,
-      );
+      final s = br, d = br * 0.55;
+      final front = big ? const Color(0xFFD64533) : _hsl(b.hue.toDouble(), 85, 54);
+      final top = big ? const Color(0xFFFF8A73) : _hsl(b.hue.toDouble(), 80, 74);
+      final side = big ? const Color(0xFF8E2A1E) : _hsl(b.hue.toDouble(), 85, 36);
+      // ön yüz
+      canvas.drawRect(Rect.fromLTWH(-s, -s + d, 2 * s, 2 * s - d), Paint()..color = front);
+      // üst yüz (paralelkenar) ve sağ yüz
+      canvas.drawPath(
+          Path()
+            ..moveTo(-s, -s + d)
+            ..lineTo(-s + d, -s)
+            ..lineTo(s + d, -s)
+            ..lineTo(s, -s + d)
+            ..close(),
+          Paint()..color = top);
+      canvas.drawPath(
+          Path()
+            ..moveTo(s, -s + d)
+            ..lineTo(s + d, -s)
+            ..lineTo(s + d, s)
+            ..lineTo(s, s)
+            ..close(),
+          Paint()..color = side);
+      // kontur
+      canvas.drawRect(
+          Rect.fromLTWH(-s, -s + d, 2 * s, 2 * s - d),
+          Paint()
+            ..color = Colors.white.withValues(alpha: big ? .8 : .35)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = big ? 1.8 : 1);
+      if (big) {
+        // tehlike işareti: ön yüzde çapraz çizgiler
+        final w = Paint()
+          ..color = const Color(0xFFFFE08A)
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(Offset(-s * 0.45, -s * 0.2 + d), Offset(s * 0.45, s * 0.7), w);
+        canvas.drawLine(Offset(s * 0.45, -s * 0.2 + d), Offset(-s * 0.45, s * 0.7), w);
+      }
       canvas.restore();
     }
 
-    // top — büyüme katmanları (yutulanlar gövdeye katılır)
+    // top — gölge + katmanlı küre; yutulanlar gövdeye yapışıp yuvarlanır
     final bc = Offset(x, y);
+    canvas.drawOval(
+        Rect.fromCenter(center: Offset(x, gy), width: ballR * 2.1, height: ballR * 0.55),
+        Paint()..color = Colors.black.withValues(alpha: .32));
     canvas.drawCircle(
         bc,
-        ballR * 1.5,
+        ballR * 1.7,
         Paint()
-          ..color = _hsl(theme.glow.toDouble(), 90, 60).withValues(alpha: .14)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
-    final paint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.3, -0.3),
-        colors: const [Color(0xFFFFFFFF), Color(0xFF7FD4C8)],
-      ).createShader(Rect.fromCircle(center: bc, radius: ballR));
-    canvas.drawCircle(bc, ballR, paint);
-    // yüzey yapıları: yutulan blok sayısına göre benekler
-    for (var i = 0; i < math.min(_eaten, 12); i++) {
+          ..color = _hsl(theme.glow.toDouble(), 90, 60).withValues(alpha: .22)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+    canvas.drawCircle(
+        bc,
+        ballR,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.35, -0.4),
+            colors: const [Color(0xFFFFFFFF), Color(0xFFBDF7EC), Color(0xFF3FB8A6)],
+          ).createShader(Rect.fromCircle(center: bc, radius: ballR)));
+    // yuvarlanma yayları (rollA ile döner) — hareket hissi
+    final rollPaint = Paint()
+      ..color = Colors.white.withValues(alpha: .38)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.6, ballR * 0.08)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(Rect.fromCircle(center: bc, radius: ballR * 0.66), rollA, 1.3, false, rollPaint);
+    canvas.drawArc(Rect.fromCircle(center: bc, radius: ballR * 0.40), rollA + math.pi, 1.1, false, rollPaint);
+    // yutulanlar: yüzeye yapışmış renkli parçalar
+    for (var i = 0; i < math.min(_eaten, 14); i++) {
       final a = i * 2.399963 + rollA; // altın açı + yuvarlanma
-      final rr = ballR * (0.45 + 0.4 * ((i * 37) % 10) / 10);
-      canvas.drawCircle(
-          bc + Offset(math.cos(a) * rr, math.sin(a) * rr),
-          ballR * 0.14,
-          Paint()..color = Colors.white.withValues(alpha: .3));
+      final rr = ballR * (0.55 + 0.3 * ((i * 37) % 10) / 10);
+      final pr = ballR * (0.13 + 0.03 * (i % 3));
+      final pc = bc + Offset(math.cos(a) * rr, math.sin(a) * rr);
+      canvas.drawCircle(pc, pr, Paint()..color = _hsl((theme.glow + i * 47) % 360, 85, 58));
+      canvas.drawCircle(pc, pr, Paint()
+        ..color = Colors.white.withValues(alpha: .55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1);
     }
     if (invuln > 0) {
       canvas.drawCircle(

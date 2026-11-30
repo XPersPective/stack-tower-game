@@ -340,45 +340,67 @@ class ColorGateGame implements MiniGame {
       if (screenY < -30 || screenY > size.height + 30) continue;
       final c = _hsl(b.newHue.toDouble(), 95, 62);
       final pulse = b.used ? 0.35 : 0.55 + 0.25 * math.sin(time * 5);
+      final band = Rect.fromLTWH(0, screenY - 5, w, 10);
       canvas.drawRect(
-        Rect.fromLTWH(0, screenY - 2.5, w, 5),
+        band.inflate(8),
         Paint()
-          ..color = c.withValues(alpha: pulse)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+          ..color = c.withValues(alpha: pulse * 0.8)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
       );
       canvas.drawRect(
-        Rect.fromLTWH(0, screenY - 1, w, 2),
-        Paint()..color = c.withValues(alpha: .9),
+        band,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [c.withValues(alpha: .35), c.withValues(alpha: .95), c.withValues(alpha: .35)],
+          ).createShader(band),
       );
       // merkez elmas işareti
       canvas.save();
       canvas.translate(w / 2, screenY);
       canvas.rotate(math.pi / 4);
       canvas.drawRect(
-        Rect.fromCenter(center: Offset.zero, width: 9, height: 9),
-        Paint()..color = c,
+        Rect.fromCenter(center: Offset.zero, width: 13, height: 13),
+        Paint()..color = Colors.white.withValues(alpha: .9),
       );
       canvas.restore();
     }
 
-    // top — radial ışık çekirdeği + hale
+    // top — radial ışık çekirdeği + hale + hız izi (x sabit, dünya akar)
     final bc = Offset(w / 2, ballY);
     final ballPaint = Paint()
       ..shader = RadialGradient(
         center: const Alignment(-0.3, -0.3),
         colors: [
-          _hsl(ballHue.toDouble(), 100, 78),
-          _hsl(ballHue.toDouble(), 95, 52),
+          _hsl(ballHue.toDouble(), 100, 80),
+          _hsl(ballHue.toDouble(), 95, 50),
         ],
       ).createShader(Rect.fromCircle(center: bc, radius: ballR));
-    canvas.drawCircle(bc, ballR * 1.9,
-        Paint()..color = _hsl(ballHue.toDouble(), 95, 60).withValues(alpha: .14));
+    final trailDir = vy > 0 ? -1.0 : 1.0; // iz hareketin tersine sarkar
+    for (var k = 1; k <= 4; k++) {
+      canvas.drawCircle(
+        Offset(bc.dx, bc.dy + trailDir * k * ballR * 0.75),
+        ballR * (1 - k * 0.17),
+        Paint()..color = _hsl(ballHue.toDouble(), 95, 62).withValues(alpha: .22 - k * 0.045),
+      );
+    }
+    canvas.drawCircle(bc, ballR * 2.8,
+        Paint()..color = _hsl(ballHue.toDouble(), 95, 60).withValues(alpha: .16));
     canvas.drawCircle(bc, ballR, ballPaint);
+    canvas.drawCircle(
+      bc,
+      ballR * 1.55,
+      Paint()
+        ..color = _hsl(ballHue.toDouble(), 100, 75).withValues(alpha: .55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
     canvas.drawCircle(
       bc,
       ballR,
       Paint()
-        ..color = Colors.white.withValues(alpha: .55)
+        ..color = Colors.white.withValues(alpha: .8)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4,
     );
@@ -418,31 +440,51 @@ class ColorGateGame implements MiniGame {
     final x = math.max(x0, -40.0);
     final xEnd = math.min(x1, w + 40);
     if (xEnd - x <= 0) return;
-    final rect = Rect.fromLTWH(x, y - 7, xEnd - x, 14);
+    final half = 13 * scale;
+    final rect = Rect.fromLTWH(x, y - half, xEnd - x, half * 2);
+    final shape = RRect.fromRectAndRadius(rect, Radius.circular(half));
     final glow = matchesBall ? 0.45 + 0.25 * math.sin(time * 6) : 0.0;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(7)),
-      Paint()
-        ..shader = LinearGradient(
-          colors: [_hsl(hue.toDouble(), 95, 62), _hsl(hue.toDouble(), 90, 44)],
-        ).createShader(rect),
-    );
     if (glow > 0) {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            rect.inflate(2.5), const Radius.circular(9)),
+        RRect.fromRectAndRadius(rect.inflate(4 * scale), Radius.circular(half + 4 * scale)),
         Paint()
-          ..color = _hsl(hue.toDouble(), 100, 70).withValues(alpha: glow)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+          ..color = _hsl(hue.toDouble(), 100, 72).withValues(alpha: glow)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
       );
     }
     canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(7)),
+      shape,
       Paint()
-        ..color = Colors.white.withValues(alpha: window ? .65 : .35)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = window ? 1.6 : 1.0,
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: window
+              ? [_hsl(hue.toDouble(), 100, 86), _hsl(hue.toDouble(), 95, 58), _hsl(hue.toDouble(), 90, 44)]
+              : [_hsl(hue.toDouble(), 90, 62), _hsl(hue.toDouble(), 88, 38)],
+        ).createShader(rect),
     );
+    // iç ışık çizgisi — kristal çubuk hissi
+    canvas.drawLine(
+      Offset(x + half * 0.6, y - half * 0.42),
+      Offset(xEnd - half * 0.6, y - half * 0.42),
+      Paint()
+        ..color = Colors.white.withValues(alpha: window ? .85 : .38)
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawRRect(
+      shape,
+      Paint()
+        ..color = Colors.white.withValues(alpha: window ? .8 : .4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = window ? 1.8 : 1.0,
+    );
+    if (window) {
+      // pencere uçları: parlak kapsül noktaları (geçidin kapıları)
+      for (final px in [x + half, xEnd - half]) {
+        canvas.drawCircle(Offset(px, y), half * 0.42, Paint()..color = Colors.white);
+      }
+    }
   }
 }
 
