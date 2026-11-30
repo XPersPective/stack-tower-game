@@ -137,12 +137,28 @@ class LaunchGame implements MiniGame, HoldGame {
     _spawnTargets();
   }
 
+  /// Menzil sınırı: origin'den [dist] px yatayda ve [H] px yukarıda bir nokta
+  /// hangi açıyla atılırsa atılsın ancak v² ≥ g·(H + √(H²+dist²)) ile ulaşılır;
+  /// dönen, [vmax] hızıyla ulaşılabilecek en büyük yükselik.
+  static double _maxRise(double dist, double vmax, double grav) {
+    final s = vmax * vmax / grav;
+    return (s * s - dist * dist) / (2 * s);
+  }
+
   void _spawnTargets() {
     // hedef sayısı = bölüm hedefi; ekranın üst yarısına dağıtılır
     final n = math.max(3, _def.target);
+    // Menzil yasası (PB-050 onarımı): üst sıranın dışlarına düşen hedefler
+    // en yüksek güçle bile ulaşılır olmuyordu (atışın tepe yüksekliği yetmez)
+    // → bölüm kazanılamaz hâle geliyordu. Her hedef, %90 güçle erişilebilir
+    // yükseklikte tutulur.
+    final ox = w / 2, oy = h - 110 * scale;
+    final vmax = (520 + 620 * 0.9) * scale, grav = 900 * scale;
     for (var i = 0; i < n; i++) {
       final tx = w * (0.14 + 0.72 * ((i + 0.5) / n)) + (_rnd.nextDouble() - 0.5) * w * 0.06;
-      final ty = h * (0.16 + 0.34 * ((i % 3) / 2.0)) + (_rnd.nextDouble() - 0.5) * h * 0.05;
+      var ty = h * (0.16 + 0.34 * ((i % 3) / 2.0)) + (_rnd.nextDouble() - 0.5) * h * 0.05;
+      final maxRise = _maxRise((tx - ox).abs(), vmax, grav);
+      if (oy - ty > maxRise) ty = oy - maxRise;
       targets.add(Target(tx, ty, 20 * scale));
     }
   }

@@ -12,6 +12,8 @@ import 'package:flutter/material.dart' show Offset;
 import 'package:stack_tower_game/game/kinds/catcher_game.dart';
 import 'package:stack_tower_game/game/kinds/color_gate_game.dart';
 import 'package:stack_tower_game/game/kinds/defend_game.dart';
+import 'package:stack_tower_game/game/kinds/launch_game.dart';
+import 'package:stack_tower_game/game/kinds/merge_game.dart';
 import 'package:stack_tower_game/game/kinds/rhythm_game.dart';
 import 'package:stack_tower_game/game/kinds/ring_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
@@ -26,6 +28,8 @@ const List<GameKind> kSkillBotKinds = [
   GameKind.rhythm,
   GameKind.defend,
   GameKind.colorGate,
+  GameKind.launch,
+  GameKind.merge,
 ];
 
 /// Konum önemsiz türlerde dokunma noktası (ekran ortası).
@@ -33,15 +37,127 @@ const Offset _tap = Offset(196, 422);
 
 const double _dt = 1 / 60;
 
-/// [level] bölümünün hızıyla kurulan bot (YILDIZ AVCISI sepet hızını kullanır).
+/// [level] bölümünün hızıyla kurulan bot (YILDIZ AVCISI sepet hızını,
+/// FIRLAT nişan hızını kullanır).
 SkillBot? skillBotFor(GameKind kind, {int level = 0}) => switch (kind) {
       GameKind.catcher => _catcherBot(levelDef(level).speed),
       GameKind.ring => _ringBot,
       GameKind.rhythm => _rhythmBot,
       GameKind.defend => _defendBot,
       GameKind.colorGate => _colorGateBot(),
+      GameKind.launch => _launchBot(levelDef(level).speed),
+      GameKind.merge => _mergeBot,
       _ => null,
     };
+
+/// BİRLEŞTİR: değerce eşit iki karoyu GERÇEK hücre koordinatına dokunarak
+/// birleştirir (tahta yerleşimini oyunun `boardRect`'inden okur).
+void _mergeBot(MiniGame g0, int tick) {
+  final r = g0 as MergeGame;
+  if (r.isOver || tick % 6 != 0) return;
+  Offset center(int i) {
+    final b = r.boardRect;
+    final cw = b.width / MergeGame.cols, ch = b.height / MergeGame.rows;
+    return Offset(b.left + (i % MergeGame.cols + 0.5) * cw,
+        b.top + (i ~/ MergeGame.cols + 0.5) * ch);
+  }
+
+  final sel = r.selectedForTest;
+  if (sel != null) {
+    r.onTap(center(sel)); // seçimi bırak
+    return;
+  }
+  final grid = r.gridForTest;
+  for (var a = 0; a < grid.length; a++) {
+    for (var b = a + 1; b < grid.length; b++) {
+      final v = grid[a];
+      if (v == null || v != grid[b]) continue;
+      r.onTap(center(a));
+      r.onTap(center(b));
+      return;
+    }
+  }
+}
+
+/// FIRLAT: basılı tut (şarj) → bırak. Şarjlıyken her karede "şimdi bırakırsam
+/// mermi bir hedefe düşer mi" balistiğini ileri siper (yerçekimi + duvar
+/// sekmesi); isabet varsa bırakır. Boşta iken kısa ileri aramayla şarja
+/// başlama anını seçer; şanssız süpürüşte şarjı iptal eder (mermi harcamaz).
+/// Uçuştaki mermilerin öngörülen isabet hedefleri ayrılır: art arda atış.
+SkillBot _launchBot(double speed) {
+  var holdFrames = 0;
+  final pendingIdx = <int>[]; // uçuştaki mermilerin öngörülen isabet hedefi
+  final pendingK = <int>[]; // ve isabete kalan kare
+  return (MiniGame g0, int tick) {
+    final g = g0 as LaunchGame;
+    if (g.isOver || g.shotsLeft <= 0) return;
+    for (var i = pendingK.length - 1; i >= 0; i--) {
+      if (--pendingK[i] <= 0) {
+        pendingK.removeAt(i);
+        pendingIdx.removeAt(i);
+      }
+    }
+    if (g.charging) {
+      holdFrames++;
+      if (_launchHits(g, g.aim, g.power, pendingIdx) case (true, var idx, var k)) {
+        pendingIdx.add(idx);
+        pendingK.add(k * 3 + 30); // ağır çekim (kombo) mermiyi 2,5× yavaşlatır
+        g.onRelease(_tap);
+      } else if (holdFrames > 45) {
+        g.onHoldCancel();
+      }
+      return;
+    }
+    // başlama anı: bundan sonraki karelerde bırakma isabeti var mı?
+    // (pahalı ileri arama → 3 karede bir)
+    if (tick % 3 != 0) return;
+    final base = 0.9 + speed * 0.35; // nişan hızı (şarjda %55)
+    var t = g.time, charge = 0.0, aim = g.aim;
+    for (var k = 0; k < 45; k++) {
+      t += _dt;
+      charge = math.min(1, charge + _dt * 1.6);
+      aim = -math.pi / 2 + math.sin(t * base * 0.55) * 1.05;
+      if (charge >= 0.08 && _launchHits(g, aim, charge, pendingIdx).$1) {
+        g.onHoldStart(_tap);
+        holdFrames = 0;
+        return;
+      }
+    }
+  };
+}
+
+/// [aim] yönünde [power] gücüyle atılan mermi vurulmamış bir hedefe düşer mi?
+/// Dönen: (isabet, hedef sırası, isabete kadar geçen kare).
+(bool, int, int) _launchHits(LaunchGame g, double aim, double power, List<int> skip) {
+  final speed = (520 + 620 * power) * g.scale;
+  final grav = 900 * g.scale;
+  var x = g.w / 2, y = g.h - 110 * g.scale;
+  var vx = math.cos(aim) * speed, vy = math.sin(aim) * speed;
+  final targets = g.targetsForTest;
+  for (var k = 0; k < 240; k++) {
+    vy += grav * _dt;
+    x += vx * _dt;
+    y += vy * _dt;
+    if (x < 0) {
+      x = -x;
+      vx = -vx * 0.72;
+    } else if (x > g.w) {
+      x = 2 * g.w - x;
+      vx = -vx * 0.72;
+    }
+    if (y > g.h + 60 || x < -80 || x > g.w + 80) break;
+    // yalnız MERKEZDEN isabet say: kenardan ısıran atışlar gerçek uçuşun
+    // adım farkıyla (ağır çekimde dt değişir) kaçabilir
+    for (var i = 0; i < targets.length; i++) {
+      final t = targets[i];
+      if (t.hit || skip.contains(i)) continue;
+      final dx = t.x - x, dy = t.y - y;
+      final core = t.r * 0.5;
+      if (dx * dx + dy * dy <= core * core) return (true, i, k);
+    }
+  }
+  return (false, -1, 0);
+}
 
 /// REN KAPI: kamera kendiliğinden akar; bot sıradaki kapı için "zıplarsam
 /// kesişim anında pencere topu kapsıyor mu" sorusunu ileri tarar ve en erken
@@ -100,7 +216,7 @@ SkillBot _colorGateBot() {
 
     // havada tutma: tepe noktasında (ya da [bandLow] üstünde düşerken) yeniden
     // it → top [bandLow - zıplama, bandLow] bandında asılı kalır
-    const bandLow = 400.0;
+    const bandLow = 320.0;
     void hover() {
       if (g.vy > -120 && (g.ballY > bandLow || g.vy > 0)) g.onTap(_tap);
     }
@@ -116,7 +232,9 @@ SkillBot _colorGateBot() {
         if (lineY > g.h + 80) break;
         if ((lineY - y).abs() <= g.ballR + 7) {
           final ox = target.offset(g.time + t);
-          if (!g.ballXOverlap(target.baseX + ox, target.baseX + ox + target.winW)) {
+          // oyunun kesişim kuralından 5 px içeride: kenar vuruşu riski yok
+          final c = target.baseX + ox + target.winW / 2;
+          if ((c - g.w / 2).abs() > target.winW / 2 + 0.7 * g.ballR - 5) {
             return false;
           }
           inBand = true;
@@ -140,7 +258,7 @@ SkillBot _colorGateBot() {
     final (cy, cv) = coast(1);
     if (laneSafe(cy, cv, 1)) return;
     // son çare: en erken güvenli zıplama anı
-    for (var wait = 0; wait <= 48; wait += 2) {
+    for (var wait = 0; wait <= 48; wait++) {
       final (y, _) = coast(wait);
       if (laneSafe(y, jumpV!, wait)) {
         if (wait == 0) {

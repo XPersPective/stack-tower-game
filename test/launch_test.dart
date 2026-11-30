@@ -4,6 +4,8 @@ import 'package:stack_tower_game/game/levels.dart';
 import 'package:stack_tower_game/game/mini_game.dart';
 import 'dart:math' as math;
 
+import 'support/kind_kit.dart' show firstLevelOf, lastLevelOf;
+
 class _Host implements MiniGameHost {
   final List<String> sounds = [];
   final List<String> events = [];
@@ -256,5 +258,28 @@ void main() {
       }
       expect(bounced, isTrue, reason: 'sağ duvardan sekme olmalı');
     });
+  });
+
+  test('menzil yasası: her hedef %90 güçle erişilebilir yükseklikte', () {
+    // Eski üretim üst sıranın dışlarına menzil dışı hedef koyuyordu: en yüksek
+    // güçle bile ulaşılamıyor, bölüm kazanılamıyordu.
+    for (final i in [firstLevelOf(GameKind.launch), lastLevelOf(GameKind.launch)]) {
+      for (final (w, h) in [(392.0, 844.0), (320.0, 568.0), (430.0, 932.0)]) {
+        final g = LaunchGame();
+        g.resize(w, h);
+        g.start(levelDef(i), host: _Host());
+        g.tick(1 / 60); // hedefler ilk tikte doğar
+        final vmax = (520 + 620 * 0.9) * g.scale, grav = 900 * g.scale;
+        final oy = g.h - 110 * g.scale;
+        expect(g.targetsForTest, isNotEmpty);
+        for (final t in g.targetsForTest) {
+          final rise = oy - t.y, dist = (t.x - g.w / 2).abs();
+          final need = grav * (rise + math.sqrt(rise * rise + dist * dist));
+          expect(need, lessThanOrEqualTo(vmax * vmax + 1e-6),
+              reason: 'bölüm $i ${w.toInt()}x${h.toInt()} hedef (${t.x.toStringAsFixed(0)}, ${t.y.toStringAsFixed(0)})');
+          expect(t.y, greaterThan(96 * g.scale), reason: 'hedef HUD altında kalmalı');
+        }
+      }
+    }
   });
 }

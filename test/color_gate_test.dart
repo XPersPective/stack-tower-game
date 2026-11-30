@@ -146,8 +146,9 @@ void main() {
     g.tick(1 / 60);
     expect(g.shieldsLeft, 0, reason: 'kalkan tüketildi');
     expect(g.isOver, isFalse, reason: 'kalkan sekmesi ölüm değil');
-    expect(g.score, 1, reason: 'kalkanla geçilen kapı sayılır (yoksa oyun kilitlenir)');
-    expect(g.combo, 0, reason: 'kombo ödülü yok');
+    expect(g.score, 0, reason: 'kalkanla kapanan kapı puan vermez (pasif koşu bedava bitmez)');
+    expect(g.target, levelDef(0).target - 1, reason: 'hedef bir düşer: HUD açık kalmaz');
+    expect(g.combo, 0);
     expect(gate.passed, isTrue, reason: 'kalkan o kapıyı kapattı');
     // kalkansız: hizasız ikinci kapıya çarpınca ölüm
     final next = g.gates[1];

@@ -74,14 +74,17 @@ class ColorGateGame implements MiniGame {
   final List<GateBurst> bursts = [];
 
   int _score = 0, _perfects = 0, _combo = 0, _shields = 1, _airStreak = 0;
+  int _skipped = 0; // kalkanın kapattığı kapı sayısı (hedeften düşer)
   bool _over = false;
   bool _reached = false;
   final math.Random _rnd = math.Random();
 
   @override
   int get score => _score;
+  /// Kalan gerçek geçilecek kapı sayısı: kalkanın kapattığı her kapı hedefi
+  /// bir düşürür (HUD "9/9" ile biter; skorla hedef arasında açık kalmaz).
   @override
-  int get target => _def.target;
+  int get target => _def.target - _skipped;
   @override
   int get combo => _combo;
   @override
@@ -105,6 +108,7 @@ class ColorGateGame implements MiniGame {
     _score = 0;
     _perfects = 0;
     _combo = 0;
+    _skipped = 0;
     // uzun bölüm affı: 10 kapıyı aşan her 8 kapıda bir ek kalkan (28 kapıda
     // tek kalkanla oynanabilirlik kapı başına %98 isterdi)
     _shields = shields + math.max(0, (def.target - 10) ~/ 8);
@@ -157,8 +161,8 @@ class ColorGateGame implements MiniGame {
         y,
         w / 2 - winW / 2, // pencere merkez w/2 + salınım
         winW,
-        // salınım genliği: pencere çoğu zaman ortaya uğrar, son kapılarda
-        // (pencere daralırken) uğrama süresi kısalır — kademeli zorluk
+        // salınım genliği: pencere ortada az durur (dokunmadan geçiş tesadüfe
+        // kalır), daralan son kapılarda daha da az — kademeli zorluk
         math.min(w * 0.18, w / 2 - winW / 2 - 12 * scale),
         0.75 + 0.08 * k,
         _rnd.nextDouble() * math.pi * 2,
@@ -235,7 +239,7 @@ class ColorGateGame implements MiniGame {
         _host?.playSound('perfect', combo: _combo);
         _host?.haptic(8);
         bursts.add(GateBurst(w / 2, screenY));
-        if (_score >= _def.target) {
+        if (_score >= target) {
           _win();
           return;
         }
@@ -282,16 +286,15 @@ class ColorGateGame implements MiniGame {
     return w / 2 + ballR * t > x0 && w / 2 - ballR * t < x1;
   }
 
-  /// Duvara çarpma. Kalkan varsa: kalkan yanar, o kapı SAYILIR (kombo ödülü
-  /// yok) ve top aşağı seker. Kalkan son kapıda yanarsa oyun kilitlenmesin;
-  /// aksi hâlde akıp gelen çizgi aynı kapıda ikinci kez çarpar ve tek kalkan
-  /// iki karede erirdi.
+  /// Duvara çarpma. Kalkan varsa: kalkan yanar ve o kapı KAPANIR — puan vermez,
+  /// hedefi bir düşürür (skor = gerçek geçişler; pasif koşu kalkanla
+  /// "bedava" bitmez). Kalkan son kapıda yanarsa da oyun kilitlenmez.
   void _hit(Gate gate) {
     if (_shields > 0) {
       _shields--;
       gate.passed = true;
       gate.passedAt = time;
-      _score++;
+      _skipped++;
       vy = 320 * scale; // kalkan: aşağı sektir
       ballY -= 2; // banttan çık
       flash = 0.3;
@@ -300,7 +303,7 @@ class ColorGateGame implements MiniGame {
       _airStreak = 0;
       _host?.playSound('shield');
       _host?.haptic(25);
-      if (_def.target > 0 && _score >= _def.target) _win();
+      if (_score >= target) _win();
       return;
     }
     _over = true;

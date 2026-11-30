@@ -203,6 +203,9 @@ class MergeGame implements MiniGame {
     return cy * cols + cx;
   }
 
+  /// Tahta dikdörtgeni (render, dokunma ve beceri botu aynı kaynaktan okur).
+  Rect get boardRect => _boardRect();
+
   Rect _boardRect() {
     final size = math.min(w * 0.86, h * 0.52);
     return Rect.fromLTWH((w - size) / 2, h * 0.24, size, size);
