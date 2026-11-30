@@ -105,7 +105,9 @@ class ColorGateGame implements MiniGame {
     _score = 0;
     _perfects = 0;
     _combo = 0;
-    _shields = shields;
+    // uzun bölüm affı: 10 kapıyı aşan her 8 kapıda bir ek kalkan (28 kapıda
+    // tek kalkanla oynanabilirlik kapı başına %98 isterdi)
+    _shields = shields + math.max(0, (def.target - 10) ~/ 8);
     _over = false;
     _reached = false;
     _airStreak = 0;
@@ -115,7 +117,8 @@ class ColorGateGame implements MiniGame {
     scroll = 0;
     vy = 0;
     ballHue = 200; // palet içi — ilk kapı penceresi bunu garanti eder
-    ballY = h * 0.68;
+    ballY = h - ballR; // zeminden başlar (ilk kapı ~4 sn uzakta)
+    vy = 0;
     gates.clear();
     bands.clear();
     bursts.clear();
@@ -126,11 +129,16 @@ class ColorGateGame implements MiniGame {
   /// Kapı zinciri: pencere rengi = topun varış hue'su (çözülebilirlik yasası).
   /// Kapı k ile k+1 arasına renk perdesi konur; perde rengi bir SONRAKİ
   /// kapının pencere rengidir — duvarlar alternatif (görsel) tuzaktır.
+  ///
+  /// Geometri yasası (PB-050 onarımı): top x = w/2 sabit olduğu için pencere
+  /// her kapıda EKRAN ORTASI etrafında salınmalı. Eski kurulum salınım
+  /// merkezini rastgele seçiyordu: bazı kapıların penceresi ortaya hiç
+  /// gelmiyor, o kapı geçilemiyordu.
   void _buildCourse(int gateCount) {
-    const firstGateY = -320.0;
+    // ilk kapı topun ~4 sn uzağında (kamera kendiliğinden akar)
+    var y = ballY - 150 * scale - 320;
     const spacing = 300.0;
     var hue = ballHue;
-    var y = firstGateY;
     for (var k = 0; k < gateCount; k++) {
       if (k > 0) {
         // perde: mevcut hue'dan FARKLI yeni renk verir
@@ -145,13 +153,14 @@ class ColorGateGame implements MiniGame {
       // duvarlar: pencere renginden farklı iki renk
       final others =
           kGatePalette.where((c) => c != winHue).toList()..shuffle(_rnd);
-      final baseX = w * 0.18 + _rnd.nextDouble() * (w * 0.64 - winW);
       gates.add(Gate(
         y,
-        baseX,
+        w / 2 - winW / 2, // pencere merkez w/2 + salınım
         winW,
-        w * 0.22,
-        1.1 + 0.13 * k,
+        // salınım genliği: pencere çoğu zaman ortaya uğrar, son kapılarda
+        // (pencere daralırken) uğrama süresi kısalır — kademeli zorluk
+        math.min(w * 0.18, w / 2 - winW / 2 - 12 * scale),
+        0.75 + 0.08 * k,
         _rnd.nextDouble() * math.pi * 2,
         winHue,
         others[0],
@@ -160,6 +169,11 @@ class ColorGateGame implements MiniGame {
       y -= spacing;
     }
   }
+
+  /// Kamera tırmanış hızı (px/s): dünya kendiliğinden yukarı akar. Eski akışta
+  /// kamera yalnızca top ekranın %34'üne çıkınca kayıyordu; tek zıplama ~77 px
+  /// olduğundan seyrek dokunuşla hiç kapı gelmiyordu.
+  double get climbSpeed => (110 + _def.speed * 18) * scale;
 
   /// Pencerenin anlık mutlak aralığı (salınımla kayar).
   (double, double) _windowRange(Gate g) {
@@ -196,19 +210,22 @@ class ColorGateGame implements MiniGame {
         _host?.onEvent('combo_break');
       }
     }
-    // tavan üstü: kamera topu %34 hattında tutar (dünya aşağı akar)
-    if (ballY < h * 0.34) {
-      scroll -= (h * 0.34 - ballY);
-      ballY = h * 0.34;
+    // tavan: top HUD'nun altından yukarı çıkamaz (havalandırarak ekran dışına)
+    if (ballY < 96 * scale) {
+      ballY = 96 * scale;
+      vy = math.max(vy, 0.0);
     }
+    // kamera: dünya kendiliğinden yukarı akar (top zıplayarak zamanlamayı seçer)
+    scroll -= climbSpeed * dt;
     final worldY = scroll + ballY;
 
-    // kapılar: çarpışma + geçiş
+    // kapılar: çarpışma + geçiş (geçilen kapı bir daha öldürmez)
     for (final g in gates) {
+      if (g.passed) continue;
       final screenY = g.y - scroll;
       if (screenY < -80 || screenY > h + 80) continue;
       // geçiş skoru: top merkezi kapı çizgisini yukarı yönledi geçti
-      if (!g.passed && worldY < g.y) {
+      if (worldY < g.y) {
         g.passed = true;
         g.passedAt = time;
         _score++;
@@ -222,17 +239,17 @@ class ColorGateGame implements MiniGame {
           _win();
           return;
         }
+        continue;
       }
-      // yeni geçişte 0.25s bağışıklık (pencere süzülürken geri öldürme yok)
-      if (g.passed && time - g.passedAt < 0.25) continue;
       // bant çarpışması: |kapıY - topY| < yarıçap+yarıkalınlık
       if ((screenY - ballY).abs() > ballR + 7) continue;
       final (wx0, wx1) = _windowRange(g);
       // topun kapladığı dilimler: pencere rengiyle kesişiyor mu?
       final onWindow = ballXOverlap(wx0, wx1);
       if (!onWindow) {
-        _hit();
-        return;
+        _hit(g);
+        if (_over) return;
+        continue;
       }
     }
 
@@ -265,9 +282,16 @@ class ColorGateGame implements MiniGame {
     return w / 2 + ballR * t > x0 && w / 2 - ballR * t < x1;
   }
 
-  void _hit() {
+  /// Duvara çarpma. Kalkan varsa: kalkan yanar, o kapı SAYILIR (kombo ödülü
+  /// yok) ve top aşağı seker. Kalkan son kapıda yanarsa oyun kilitlenmesin;
+  /// aksi hâlde akıp gelen çizgi aynı kapıda ikinci kez çarpar ve tek kalkan
+  /// iki karede erirdi.
+  void _hit(Gate gate) {
     if (_shields > 0) {
       _shields--;
+      gate.passed = true;
+      gate.passedAt = time;
+      _score++;
       vy = 320 * scale; // kalkan: aşağı sektir
       ballY -= 2; // banttan çık
       flash = 0.3;
@@ -276,6 +300,7 @@ class ColorGateGame implements MiniGame {
       _airStreak = 0;
       _host?.playSound('shield');
       _host?.haptic(25);
+      if (_def.target > 0 && _score >= _def.target) _win();
       return;
     }
     _over = true;

@@ -91,7 +91,52 @@ void main() {
     expect(g.combo, 1);
   });
 
-  test('yanlış renk: pencere dışında bant kesişimi → kalkan → ölüm', () {
+  test('geometri yasası: pencere her kapıda ekran ortasını salınım içinde kapsar',
+      () {
+    // salınımsız kurulum değil: gerçek kurulum (salınımla) denetlenir
+    final g = ColorGateGame();
+    g.resize(kW, 800);
+    g.start(levelDef(0), host: _FakeHost());
+    for (final gate in g.gates) {
+      // pencere merkezi = baseX + winW/2 + salınım = w/2 + salınım
+      expect(gate.baseX + gate.winW / 2, closeTo(kW / 2, 0.01),
+          reason: 'salınım merkezi ekran ortası olmalı');
+      expect(gate.amp, greaterThan(0), reason: 'pencere hareket etmeli');
+      expect(gate.amp + gate.winW / 2, lessThanOrEqualTo(kW / 2 - 11),
+          reason: 'pencere ekrandan taşmamalı');
+    }
+  });
+
+  test('kamera kendiliğinden akar: dokunmadan da kapılar gelir', () {
+    final (g, _) = _game();
+    final first = g.gates.first;
+    final d0 = first.y - g.scroll; // dünya konumu
+    for (var i = 0; i < 360; i++) {
+      g.tick(1 / 60);
+    }
+    expect(g.scroll, lessThan(d0 - 400), reason: '6 sn\'de en az 400 px tırmanış');
+    // pencere bu kurulumda (amp = 0) ortada: kapı süzülüp geçilir
+    expect(first.passed, isTrue, reason: 'kapı ekrandan süzülerek geldi');
+    expect(g.score, 1);
+  });
+
+  test('geçilen kapı bir daha öldürmez', () {
+    final (g, host) = _game();
+    final gate = g.gates.first;
+    gate.baseX = 0; // pencere solda: top x = w/2 duvar üstünde
+    gate.passed = true; // geçilmiş (ör. kalkan affıyla)
+    g.scroll = gate.y - 400;
+    g.ballY = 404;
+    g.vy = -300;
+    for (var i = 0; i < 6; i++) {
+      g.tick(1 / 60);
+    }
+    expect(g.isOver, isFalse);
+    expect(host.sounds, isNot(contains('lose')));
+  });
+
+  test('yanlış renk: pencere dışında bant kesişimi → kalkan kapıyı affeder; ikinci kapıda ölüm',
+      () {
     final (g, host) = _game();
     final gate = g.gates.first;
     gate.baseX = 0; // pencere solda; top x = w/2 → duvar üstünde
@@ -101,8 +146,13 @@ void main() {
     g.tick(1 / 60);
     expect(g.shieldsLeft, 0, reason: 'kalkan tüketildi');
     expect(g.isOver, isFalse, reason: 'kalkan sekmesi ölüm değil');
-    expect(g.score, 0, reason: 'çarpışan top geçemedi');
-    // kalkansız ikinci vuruş → ölüm
+    expect(g.score, 1, reason: 'kalkanla geçilen kapı sayılır (yoksa oyun kilitlenir)');
+    expect(g.combo, 0, reason: 'kombo ödülü yok');
+    expect(gate.passed, isTrue, reason: 'kalkan o kapıyı kapattı');
+    // kalkansız: hizasız ikinci kapıya çarpınca ölüm
+    final next = g.gates[1];
+    next.baseX = 0;
+    g.scroll = next.y - 400;
     g.ballY = 410;
     g.vy = -300;
     g.tick(1 / 60);
