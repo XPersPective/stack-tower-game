@@ -8,13 +8,18 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart' show Offset;
+import 'package:flutter/material.dart' show Color, Offset, Rect;
 import 'package:stack_tower_game/game/kinds/catcher_game.dart';
+import 'package:stack_tower_game/game/kinds/chain_game.dart';
 import 'package:stack_tower_game/game/kinds/color_gate_game.dart';
+import 'package:stack_tower_game/game/kinds/color_mix_game.dart';
 import 'package:stack_tower_game/game/kinds/defend_game.dart';
+import 'package:stack_tower_game/game/kinds/encircle_game.dart';
 import 'package:stack_tower_game/game/kinds/launch_game.dart';
 import 'package:stack_tower_game/game/kinds/merge_game.dart';
+import 'package:stack_tower_game/game/kinds/rot_fit_game.dart';
 import 'package:stack_tower_game/game/kinds/rhythm_game.dart';
+import 'package:stack_tower_game/game/kinds/wrecking_crew_game.dart';
 import 'package:stack_tower_game/game/kinds/ring_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
 import 'package:stack_tower_game/game/mini_game.dart';
@@ -30,6 +35,11 @@ const List<GameKind> kSkillBotKinds = [
   GameKind.colorGate,
   GameKind.launch,
   GameKind.merge,
+  GameKind.chain,
+  GameKind.colorMix,
+  GameKind.encircle,
+  GameKind.rotFit,
+  GameKind.wreckingCrew,
 ];
 
 /// Konum önemsiz türlerde dokunma noktası (ekran ortası).
@@ -47,6 +57,11 @@ SkillBot? skillBotFor(GameKind kind, {int level = 0}) => switch (kind) {
       GameKind.colorGate => _colorGateBot(),
       GameKind.launch => _launchBot(levelDef(level).speed),
       GameKind.merge => _mergeBot,
+      GameKind.chain => _chainBot,
+      GameKind.colorMix => _mixBot,
+      GameKind.encircle => _encircleBot,
+      GameKind.rotFit => _fitBot,
+      GameKind.wreckingCrew => _wreckBot,
       _ => null,
     };
 
@@ -366,4 +381,150 @@ void _defendBot(MiniGame g0, int tick) {
       return;
     }
   }
+}
+
+/// ZİNCİR: küreler kümelenip tordanınca (dolgu ≥ kChainLit) en çok tordanmış
+/// komşuya sahip küreye vurur; küme yeterince yoğun değilse bekler.
+void _chainBot(MiniGame g0, int tick) {
+  final g = g0 as ChainGame;
+  if (tick % 4 != 0 || !g.canSpark) return;
+  final lit = g.orbs.where((o) => o.alive && o.charge >= kChainLit).toList();
+  ChainOrb? best;
+  var bestN = 0;
+  for (final o in lit) {
+    var n = 0;
+    for (final p in lit) {
+      if ((p.pos - o.pos).distance < 56) n++;
+    }
+    if (n > bestN) {
+      bestN = n;
+      best = o;
+    }
+  }
+  if (best != null && bestN >= (g.time < 45 ? 6 : 3)) g.onTap(best.pos);
+}
+
+/// RENK LABI: şişedeki damlalara en iyi tamamlayıcı diziyi (0–3 damla) kaba
+/// kuvvetle bulur, uygular, sonra kontrole basar.
+Color _mix(List<int> idx) {
+  var r = 0.0, g = 0.0, b = 0.0;
+  for (final i in idx) {
+    r += kMixSources[i].r;
+    g += kMixSources[i].g;
+    b += kMixSources[i].b;
+  }
+  return Color.from(alpha: 1, red: r / idx.length, green: g / idx.length, blue: b / idx.length);
+}
+
+int _pow4(int n) => const [1, 4, 16, 64][n];
+
+void _mixBot(MiniGame g0, int tick) {
+  final g = g0 as ColorMixGame;
+  if (tick % 4 != 0 || g.isOver) return;
+  final base = List<int>.of(g.drops);
+  List<int>? best;
+  var bestD = 1e9;
+  for (var len = 0; len <= 3 && len <= g.dropsLeft; len++) {
+    for (var mask = 0; mask < _pow4(len); mask++) {
+      var m = mask;
+      final seq = <int>[];
+      for (var k = 0; k < len; k++) {
+        seq.add(m & 3);
+        m >>= 2;
+      }
+      final d = colorDistance(_mix(base + seq), g.goal);
+      if (d < bestD) {
+        bestD = d;
+        best = seq;
+      }
+    }
+  }
+  if (best == null) return;
+  if (best.isNotEmpty) {
+    g.onTap(g.sourceCenter(best.first));
+  } else if (bestD <= g.tol) {
+    g.onTap(g.flaskCenter);
+  }
+}
+
+/// ÇEVRELE: yalnız kendi rengindeki noktaları içeren en büyük kare çemberi
+/// bulup çevresine sürükleyerek çember çizer.
+Rect? _pureSquare(EncircleGame g, {int minCount = 1}) {
+  final f = g.field;
+  Rect? best;
+  var bestN = minCount - 1;
+  for (final c in g.dots) {
+    for (final r in const [32.0, 46.0, 62.0]) {
+      final rect = Rect.fromCenter(center: c.pos, width: r * 2, height: r * 2);
+      if (!f.contains(rect.topLeft) || !f.contains(rect.bottomRight)) continue;
+      var n = 0;
+      var pure = true;
+      for (final d in g.dots) {
+        if (rect.contains(d.pos)) {
+          if (d.hue == c.hue) {
+            n++;
+          } else {
+            pure = false;
+          }
+        }
+      }
+      if (pure && n > bestN) {
+        bestN = n;
+        best = rect;
+      }
+    }
+  }
+  return best;
+}
+
+void _encircleBot(MiniGame g0, int tick) {
+  final g = g0 as EncircleGame;
+  if (g.isOver || g.drawing || tick % 10 != 0) return;
+  final r = _pureSquare(g);
+  if (r == null) return;
+  g.onDragStart(r.topLeft);
+  for (final p in [r.topRight, r.bottomRight, r.bottomLeft, r.topLeft]) {
+    g.onDragMove(p);
+  }
+  g.onDragEnd();
+}
+
+/// DÖNDÜR-GEÇ: biçim deliğin yöneliminde değilken sağa dokunur.
+void _fitBot(MiniGame g0, int tick) {
+  final g = g0 as RotFitGame;
+  if (tick % 3 != 0 || !g.acceptsInput) return;
+  if (g.rot != g.holeRot) g.onTap(g.rightTap);
+}
+
+/// YIKIM EKİBİ: kulenin en altındaki, sapana en yakın duran bloğa balistik
+/// çözümle ateş eder; her şey yerleşince yeniden nişan alır.
+Offset? _launchTo(Offset from, Offset to, double v0, double grav) {
+  final dx = to.dx - from.dx, dy = to.dy - from.dy;
+  final v2 = v0 * v0;
+  final disc = v2 * v2 - grav * (grav * dx * dx + 2 * dy * v2);
+  if (disc < 0 || dx <= 0) return null;
+  final theta = math.atan((v2 - math.sqrt(disc)) / (grav * dx));
+  return Offset(v0 * math.cos(theta), -v0 * math.sin(theta));
+}
+
+void _wreckBot(MiniGame g0, int tick) {
+  final g = g0 as WreckingCrewGame;
+  if (g.isOver || tick % 12 != 0 || g.ball != null || !g.settled || g.shots <= 0) {
+    return;
+  }
+  final still = g.blocks.where((b) => b.still).toList();
+  if (still.isEmpty) return;
+  still.sort((a, b) => b.y.compareTo(a.y) != 0 ? b.y.compareTo(a.y) : a.x.compareTo(b.x));
+  final target = still.first;
+  final v = _launchTo(g.anchor, Offset(target.x - target.w * 0.3, target.y),
+      700 * g.scale, 1500 * g.scale);
+  if (v == null) return;
+  // geriye çek → bırak (gerçek sürükleme)
+  final start = Offset(g.w * 0.5, g.h * 0.5);
+  final end = start - v / kWreckPullK;
+  g.onDragStart(start);
+  for (var k = 1; k <= 4; k++) {
+    g.onDragMove(Offset.lerp(start, end, k / 4)!);
+  }
+  g.onDragEnd();
 }
