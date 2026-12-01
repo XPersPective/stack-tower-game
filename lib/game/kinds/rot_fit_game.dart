@@ -366,9 +366,12 @@ class RotFitGame implements MiniGame {
     phaseT = 0;
     streak++;
     _combo = streak;
-    final pts = streak >= 4 ? 2 : 1;
-    _score += pts;
+    // Ustalık ödülü: deliğin gerektirdiği EN AZ dokunuşla geçiş 2 puan, aksi
+    // 1. (Eski kural 4'lü seriye 2 puan veriyordu: rastgele dokunuşlar da
+    // seri yakalayıp hedefi dolduruyordu — G2 rastgele direnç.)
     final perfect = taps == minTaps;
+    final pts = perfect ? 2 : 1;
+    _score += pts;
     if (perfect) _perfects++;
     rimFlash = 1;
     _host?.playSound('perfect', combo: streak.clamp(1, 8));

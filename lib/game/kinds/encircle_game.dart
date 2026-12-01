@@ -78,8 +78,12 @@ class EncircleGame implements MiniGame, DragGame {
 
   @override
   int get score => _score;
+  /// Puan birimi "yakalanan nokta": ortak bölüm hedefi (ilk bölümde 11) birkaç
+  /// çembere denk düştüğü için rastgele çember çizen biri bile hedefi
+  /// yakalıyordu (G2). Hedef çember ölçeğine ölçeklenir (~7 çember).
+  static const int kEncircleScale = 2;
   @override
-  int get target => _def.target;
+  int get target => _def.target * kEncircleScale;
   @override
   int get combo => _combo;
   @override
@@ -211,7 +215,7 @@ class EncircleGame implements MiniGame, DragGame {
       flash = 0.16;
       _host?.playSound(_combo >= 3 ? 'perfect' : 'coin', combo: _combo);
       _host?.haptic(14);
-      if (_def.target > 0 && _score >= _def.target) _win();
+      if (_def.target > 0 && _score >= target) _win();
     } else {
       loopOk = -1;
       _combo = 0;

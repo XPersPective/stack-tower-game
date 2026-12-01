@@ -19,6 +19,7 @@ import 'package:stack_tower_game/game/kinds/launch_game.dart';
 import 'package:stack_tower_game/game/kinds/merge_game.dart';
 import 'package:stack_tower_game/game/kinds/rot_fit_game.dart';
 import 'package:stack_tower_game/game/kinds/rhythm_game.dart';
+import 'package:stack_tower_game/game/kinds/stack_game.dart';
 import 'package:stack_tower_game/game/kinds/wrecking_crew_game.dart';
 import 'package:stack_tower_game/game/kinds/ring_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
@@ -40,6 +41,7 @@ const List<GameKind> kSkillBotKinds = [
   GameKind.encircle,
   GameKind.rotFit,
   GameKind.wreckingCrew,
+  GameKind.stack,
 ];
 
 /// Konum önemsiz türlerde dokunma noktası (ekran ortası).
@@ -62,6 +64,7 @@ SkillBot? skillBotFor(GameKind kind, {int level = 0}) => switch (kind) {
       GameKind.encircle => _encircleBot,
       GameKind.rotFit => _fitBot,
       GameKind.wreckingCrew => _wreckBot,
+      GameKind.stack => _stackBot(),
       _ => null,
     };
 
@@ -381,6 +384,31 @@ void _defendBot(MiniGame g0, int tick) {
       return;
     }
   }
+}
+
+/// KULE: süzülen blok, alttaki bloğun tam üstüne gelince dokun (tek düğme).
+/// Hız kare başına ~10 px'e çıkabildiği için "adımın yarısından yakın" en
+/// yakın karede bırakır (adımı önceki kareden ölçer).
+SkillBot _stackBot() {
+  Object? prevM;
+  var prevX = 0.0;
+  return (MiniGame g0, int tick) {
+    final g = g0 as StackGame;
+    if (g.isOver || !g.acceptsInput) return;
+    final e = g.engine;
+    final m = e.moving;
+    final blocks = e.blocks;
+    if (m == null || blocks.isEmpty) return;
+    if (!identical(prevM, m)) {
+      prevM = m;
+      prevX = m.x;
+      return;
+    }
+    final step = (m.x - prevX).abs();
+    prevX = m.x;
+    final top = blocks.last;
+    if ((m.x - top.x).abs() <= step / 2 + 0.5) g.onTap(_tap);
+  };
 }
 
 /// ZİNCİR: küreler kümelenip tordanınca (dolgu ≥ kChainLit) en çok tordanmış
