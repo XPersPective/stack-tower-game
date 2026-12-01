@@ -14,11 +14,17 @@ import 'package:stack_tower_game/game/kinds/chain_game.dart';
 import 'package:stack_tower_game/game/kinds/color_gate_game.dart';
 import 'package:stack_tower_game/game/kinds/color_mix_game.dart';
 import 'package:stack_tower_game/game/kinds/defend_game.dart';
+import 'package:stack_tower_game/game/kinds/echo_game.dart';
 import 'package:stack_tower_game/game/kinds/encircle_game.dart';
+import 'package:stack_tower_game/game/kinds/flow_link_game.dart';
 import 'package:stack_tower_game/game/kinds/launch_game.dart';
+import 'package:stack_tower_game/game/kinds/light_beam_game.dart';
 import 'package:stack_tower_game/game/kinds/merge_game.dart';
+import 'package:stack_tower_game/game/kinds/mirror_twins_game.dart';
+import 'package:stack_tower_game/game/kinds/path_game.dart';
 import 'package:stack_tower_game/game/kinds/rot_fit_game.dart';
 import 'package:stack_tower_game/game/kinds/rhythm_game.dart';
+import 'package:stack_tower_game/game/kinds/sort_game.dart';
 import 'package:stack_tower_game/game/kinds/stack_game.dart';
 import 'package:stack_tower_game/game/kinds/wrecking_crew_game.dart';
 import 'package:stack_tower_game/game/kinds/ring_game.dart';
@@ -42,6 +48,12 @@ const List<GameKind> kSkillBotKinds = [
   GameKind.rotFit,
   GameKind.wreckingCrew,
   GameKind.stack,
+  GameKind.sort,
+  GameKind.mirrorTwins,
+  GameKind.path,
+  GameKind.lightBeam,
+  GameKind.echo,
+  GameKind.flowLink,
 ];
 
 /// Konum önemsiz türlerde dokunma noktası (ekran ortası).
@@ -65,6 +77,12 @@ SkillBot? skillBotFor(GameKind kind, {int level = 0}) => switch (kind) {
       GameKind.rotFit => _fitBot,
       GameKind.wreckingCrew => _wreckBot,
       GameKind.stack => _stackBot(),
+      GameKind.sort => _sortBot(),
+      GameKind.mirrorTwins => _twinsBot,
+      GameKind.path => _pathBot,
+      GameKind.lightBeam => _beamBot,
+      GameKind.echo => _echoBot,
+      GameKind.flowLink => _flowBot,
       _ => null,
     };
 
@@ -384,6 +402,272 @@ void _defendBot(MiniGame g0, int tick) {
       return;
     }
   }
+}
+
+/// YANKI: gösterim bitince (waiting) dizinin sıradaki hücresine gerçek
+/// koordinatla dokunur — diziyi oyunun kendisi okur (oyuncunun duyduğu gibi).
+void _echoBot(MiniGame g0, int tick) {
+  final g = g0 as EchoGame;
+  if (g.isOver || tick % 4 != 0 || g.phase != EchoPhase.waiting) return;
+  if (g.inputIdx >= g.sequence.length) return;
+  final i = g.sequence[g.inputIdx];
+  g.onTap(Offset(g.boardX + (i % 3 + 0.5) * g.cellW,
+      g.boardY + (i ~/ 3 + 0.5) * g.cellH));
+}
+
+/// [from]'dan [to]'ya boş hücrelerden kısa yol (4-komşu); yoksa null.
+List<int>? _flowPath(FlowLinkGame g, int from, int to, List<int> occ) {
+  final n = g.rows * g.cols;
+  final prev = List<int>.filled(n, -1);
+  final seen = List<bool>.filled(n, false);
+  final queue = [from];
+  seen[from] = true;
+  var head = 0;
+  while (head < queue.length) {
+    final cur = queue[head++];
+    if (cur == to) break;
+    final r = cur ~/ g.cols, c = cur % g.cols;
+    for (final (dr, dc) in const [(-1, 0), (1, 0), (0, -1), (0, 1)]) {
+      final nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= g.rows || nc < 0 || nc >= g.cols) continue;
+      final idx = nr * g.cols + nc;
+      if (seen[idx]) continue;
+      if (idx != to && occ[idx] != 0) continue;
+      seen[idx] = true;
+      prev[idx] = cur;
+      queue.add(idx);
+    }
+  }
+  if (!seen[to]) return null;
+  final path = <int>[to];
+  while (path.last != from) {
+    path.add(prev[path.last]);
+  }
+  return path.reversed.toList();
+}
+
+/// NEON AKIŞ: seçili çiftin ucundan karşı uca kısa yol bulur, her karede bir
+/// hücre ilerler; yol kapanırsa geri alır (yolun önceki hücresine dokunur),
+/// uçtan başlamak gerekiyorsa öbür ucu seçer.
+void _flowBot(MiniGame g0, int tick) {
+  final g = g0 as FlowLinkGame;
+  if (g.isOver || tick % 2 != 0) return;
+  Offset center(int idx) => Offset(g.boardX + (idx % g.cols + 0.5) * g.cell,
+      g.boardY + (idx ~/ g.cols + 0.5) * g.cell);
+  final sel = g.selPair;
+  if (sel != null) {
+    final pair = g.pairs[sel];
+    final start = g.activePath.last;
+    final target = pair.start == g.activePath.first ? pair.end : pair.start;
+    final path = _flowPath(g, start, target, g.grid);
+    if (path != null) {
+      g.onTap(center(path[1]));
+      return;
+    }
+    if (g.activePath.length >= 2) {
+      g.onTap(center(g.activePath[g.activePath.length - 2])); // geri al
+    } else {
+      g.onTap(center(target)); // bu uçtan yol yok: öbür uçtan dene
+    }
+    return;
+  }
+  final p = g.pairs.indexWhere((p) => !p.done);
+  if (p < 0) return;
+  final pair = g.pairs[p];
+  // hangi uçtan başlarsa yol var? (her iki uç dene; yoksa yine birinciyi seç)
+  final a = _flowPath(g, pair.start, pair.end, g.grid) != null;
+  final from = a ? pair.start : pair.end;
+  g.onTap(center(from));
+}
+
+/// AYNA İKİZ: (kahraman, ikiz, faz) durumunda en kısa güvenli yolu bulur
+/// (çukurun ölümcül olduğu adımlardan kaçınır) ve ilk adımın yönüne göre
+/// ekranın sol/sağ yarısına dokunur.
+void _twinsBot(MiniGame g0, int tick) {
+  final g = g0 as MirrorTwinsGame;
+  if (g.isOver || tick % 2 != 0) return;
+  final L = g.L;
+  final start = (g.hero, g.twin, g.steps % 2);
+  final seen = <(int, int, int)>{start};
+  final queue = <(int, int, int)>[start];
+  final firstDir = <(int, int, int), int>{}; // durum → kökten ilk adımın yönü
+  var head = 0;
+  int? chosen;
+  while (head < queue.length && chosen == null) {
+    final cur = queue[head++];
+    final (h, t, par) = cur;
+    for (final dir in const [-1, 1]) {
+      final nh = h + dir, nt = t - dir;
+      if (nh < 0 || nh >= L || nt < 0 || nt >= L) continue;
+      if (_deadlyTwins(g, nh, par) || _deadlyTwins(g, nt, par)) continue;
+      final state = (nh, nt, (par + 1) % 2);
+      if (!seen.add(state)) continue;
+      firstDir[state] = cur == start ? dir : firstDir[cur]!;
+      queue.add(state);
+      if (nh == L - 1 && nt == 0) {
+        chosen = firstDir[state];
+      }
+    }
+  }
+  if (chosen == null) return; // güvenli yol yok (kalkanı riske atma)
+  g.onTap(chosen < 0 ? Offset(g.w * 0.25, g.h * 0.5) : Offset(g.w * 0.75, g.h * 0.5));
+}
+
+bool _deadlyTwins(MirrorTwinsGame g, int cell, int parity) =>
+    g.pits.any((p) => p.cell == cell && (parity + p.phase) % 2 != 0);
+
+/// TEK ÇİZGİ: üreticinin sakladığı çözüm yolunu okur; izlenen yolun
+/// sıradaki düğümüne GERÇEK koordinatla dokunur.
+void _pathBot(MiniGame g0, int tick) {
+  final g = g0 as PathGame;
+  if (g.isOver || tick % 3 != 0) return;
+  final solution = g.solutionForTest;
+  final k = g.trace.length;
+  if (k >= solution.length) return;
+  final n = g.nodes[solution[k]];
+  g.onTap(Offset(n.x, n.y));
+}
+
+/// IŞIK HUZMESİ: aynaların tüm çevirme kombinasyonlarını tarar (≤ 2^7);
+/// hedefe ulaştıran en az dokunuşluluğu bulup sıradaki çevrilecek aynaya dokunur.
+bool _beamReaches(LightBeamGame g, List<bool> slash) {
+  var x = (g.sourceCell % g.cols).toDouble(), y = (g.sourceCell ~/ g.cols).toDouble();
+  var dx = 1.0, dy = 0.0;
+  for (var step = 0; step < 60; step++) {
+    x += dx;
+    y += dy;
+    if (x < 0 || x >= g.cols || y < 0 || y >= g.rows) return false;
+    final cell = y.toInt() * g.cols + x.toInt();
+    if (cell == g.targetCell) return true;
+    for (var i = 0; i < g.mirrorsForTest.length; i++) {
+      if (g.mirrorsForTest[i].cell != cell) continue;
+      final (ndx, ndy) = slash[i] ? (-dy, -dx) : (dy, dx);
+      dx = ndx;
+      dy = ndy;
+    }
+  }
+  return false;
+}
+
+void _beamBot(MiniGame g0, int tick) {
+  final g = g0 as LightBeamGame;
+  if (g.isOver || tick % 4 != 0) return;
+  final n = g.mirrorsForTest.length;
+  if (n > 12) return;
+  var bestMask = -1, bestBits = 99;
+  for (var mask = 0; mask < (1 << n); mask++) {
+    final bits = mask.toRadixString(2).replaceAll('0', '').length;
+    if (bits >= bestBits) continue;
+    final slash = [for (var i = 0; i < n; i++) (mask >> i) & 1 == 1 ? !g.mirrorsForTest[i].slash : g.mirrorsForTest[i].slash];
+    if (_beamReaches(g, slash)) {
+      bestBits = bits;
+      bestMask = mask;
+    }
+  }
+  if (bestMask <= 0) return; // 0: zaten hedefte; -1: çözüm yok
+  for (var i = 0; i < n; i++) {
+    if ((bestMask >> i) & 1 == 1) {
+      final cell = g.mirrorsForTest[i].cell;
+      g.onTap(Offset(g.boardX + (cell % g.cols + 0.5) * g.cell,
+          g.boardY + (cell ~/ g.cols + 0.5) * g.cell));
+      return;
+    }
+  }
+}
+
+/// SIRALA: bağımsız genişlik-öncelikli çözücüyle (su sıralaması; oyunun
+/// kendi kurallarıyla aynı budamalar) en kısa çözümün İLK hamlesini bulur,
+/// iki gerçek dokunuşla uygular (kaynak sütun, sonra hedef sütun).
+(int, int)? _sortNextMove(List<List<int>> board, int cap) {
+  bool solved(List<List<int>> b) => b.every(
+      (s) => s.isEmpty || (s.length == cap && s.every((e) => e == s.first)));
+  String key(List<List<int>> b) =>
+      (b.map((s) => s.join(',')).toList()..sort()).join('|');
+  final root = key(board);
+  if (solved(board)) return null;
+  final cameBy = <String, (int, int)?>{root: null}; // durum → gelen hamle
+  final parent = <String, String>{};
+  final boards = <String, List<List<int>>>{root: board};
+  final queue = [root];
+  var head = 0;
+  const maxStates = 60000;
+  while (head < queue.length) {
+    if (cameBy.length > maxStates) return null;
+    final k0 = queue[head++];
+    final b = boards[k0]!;
+    final depthMoves = <(int, int)>[];
+    for (var f = 0; f < b.length; f++) {
+      final from = b[f];
+      if (from.isEmpty) continue;
+      final mono = from.every((e) => e == from.last);
+      if (mono && from.length == cap) continue;
+      var emptyTried = false;
+      for (var t = 0; t < b.length; t++) {
+        if (t == f) continue;
+        final to = b[t];
+        if (to.length >= cap) continue;
+        if (to.isEmpty) {
+          if (mono || emptyTried) continue;
+          emptyTried = true;
+        } else if (to.last != from.last) {
+          continue;
+        }
+        depthMoves.add((f, t));
+      }
+    }
+    for (final (f, t) in depthMoves) {
+      final nb = [for (final s in b) List<int>.of(s)];
+      nb[t].add(nb[f].removeLast());
+      final k = key(nb);
+      if (cameBy.containsKey(k)) continue;
+      cameBy[k] = (f, t);
+      parent[k] = k0;
+      if (solved(nb)) {
+        var cur = k;
+        while (parent[cur] != root) {
+          cur = parent[cur]!;
+        }
+        return cameBy[cur];
+      }
+      boards[k] = nb;
+      queue.add(k);
+    }
+  }
+  return null;
+}
+
+SkillBot _sortBot() {
+  int? target;
+  return (MiniGame g0, int tick) {
+    final g = g0 as SortGame;
+    if (g.isOver || tick % 2 != 0) return;
+    final b = g.boardRect;
+    Offset col(int c) => Offset(b.left + (c + 0.5) * b.width / g.columns, b.center.dy);
+    final sel = g.selected;
+    if (sel == null) {
+      final mv = _sortNextMove(g.stacks, SortGame.capacity);
+      if (mv != null) {
+        target = mv.$2;
+        g.onTap(col(mv.$1));
+      }
+      return;
+    }
+    final to = target;
+    if (to != null) {
+      g.onTap(col(to));
+      target = null;
+    } else {
+      // seçim açık ama hedef bilinmiyor: hamleyi seçili sütundan tara
+      final ball = g.stacks[sel].isEmpty ? -1 : g.stacks[sel].last;
+      for (var t = 0; t < g.stacks.length; t++) {
+        final s = g.stacks[t];
+        if (t != sel && s.length < SortGame.capacity && (s.isEmpty || s.last == ball)) {
+          g.onTap(col(t));
+          break;
+        }
+      }
+    }
+  };
 }
 
 /// KULE: süzülen blok, alttaki bloğun tam üstüne gelince dokun (tek düğme).

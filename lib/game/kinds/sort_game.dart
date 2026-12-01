@@ -305,6 +305,9 @@ class SortGame implements MiniGame {
     return idx;
   }
 
+  /// Tahta dikdörtgeni (render, dokunma ve beceri botu aynı kaynaktan okur).
+  Rect get boardRect => _boardRect();
+
   Rect _boardRect() {
     final bw = w * 0.86;
     return Rect.fromLTWH((w - bw) / 2, h * 0.28, bw, h * 0.42);
