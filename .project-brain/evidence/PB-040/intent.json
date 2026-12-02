@@ -1,8 +1,8 @@
 {
-  "contract": "21a24a8bd46d1d41",
-  "epoch": "7e813de317fbb72d",
+  "contract": "05c6edafd9a511db",
+  "epoch": "b9e01739e8d1f771",
   "independent": false,
   "intent": "9229a084bb891d7f",
-  "note": "Kalan isleri solo tamamla: dogrulama GitHub Actions uzerinden (tools/ci_verify.py), Target/Goal degismedi",
+  "note": "Areas: arastirma belgeleri yerine dogrulanabilir kaynak testleri; Target degismedi",
   "protocol": 1
 }

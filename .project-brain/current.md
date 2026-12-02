@@ -7,7 +7,8 @@ Verified present reality only. Markers: VERIFIED | OBSERVED | INFERRED | STALE |
 - Paket kimliği (geliştirme): com.stacktower.stack_tower_game; uygulama adı "Stack Tower Game" (VERIFIED)
 - Kaynak oyun: HTML/JS + Capacitor; `reference/www/` içinde donduruldu (VERIFIED)
 - Premium katman: aurora canlı gökyüzü + cam panel + gradyan buton kütüphanesi `lib/ui/`; ortam animasyonları `AmbientMotion` kapısıyla testte kapalı (VERIFIED — PB-031 kapanışı)
-- Doğrulama (kullanıcı yönü 2026-12-02): ağır test/derleme/captcha yerel makinede çalıştırılmaz; `gates`/`test`/`android` işleri GitHub Actions'da koşar. `python tools/ci_verify.py` mevcut HEAD için CI sonucunu ve APK/AAB artifact'larını doğrular (VERIFIED — son run 46950828548, head b219edf)
+- Doğrulama (kullanıcı yönü 2026-12-02): ağır test/derleme/captcha yerel makinede çalıştırılmaz; `gates`/`test`/`android` işleri GitHub Actions'da koşar. `python tools/ci_verify.py` mevcut HEAD için CI sonucunu ve APK/AAB artifact'larını doğrular (VERIFIED — son yeşil run 46959030185, head 4d3a8ed)
+- Üretim teslimi (PB-046/PB-051): CI `apk-release` (3 ABI) + `appbundle` + `visual-identity-sheets` artifact'ları üretildi; release APK emülatörde kurulup açıldı (`.project-brain/evidence/PB-051/local_release_open.png`). Mağaza yükleme ve TD-001 paket kimliği kullanıcı kararına açık.
 
 ## Map
 <!-- path — role. Orientation index: read this instead of exploring. <=40 lines. -->
@@ -68,6 +69,7 @@ Sources: `lib/screens/**`, `lib/preview/**`, `lib/ui/**`, `test/{widget,play_scr
 - harita 3B takımada + inşaat önizlemesi; dünya panelinde "SIRADA: <yapı> · n/m" ipucu (metin + Semantics)
 - önizleme sinematik ekranı preview.js/ui.js sadakatli (PB-009 DONE: review PASS — günlük slot sırası, saveLayer hale, introLock düzeltildi; görsel kanıt evidence/PB-030/kind_card.png + PB-031)
 - twist duyuru toast'u play_screen'de (PB-015): Türkçe ad+hint, IgnorePointer, ToastHost yuva kuyruğu — eşzamanlı toast'lar üst üste binmez
+- sosyal bildirim balonu (PB-039): statik magenta balon + `Semantics(label: 'Okunmamış mesaj: N')`; meydan okuma günlük bölümü `LevelDefKind.kind` gereği her zaman STACK → `dailyHistory[day]` blok birimiyle karşılaştırılabilir (regression testli)
 - önizleme tür kartı (PB-030): "BU BÖLÜM: <tür>" + ipucu + "SIRADA: <sonraki tür>" — oyuncu bölüme girmeden oyunu bilir
 - dağıtım (PB-030): 150 bölümde ardışık aynı tür yok, ilk-5 beş farklı tür, patron imza türleri 10/10 farklı; tür ödülü: stack 0 (twist parası ayrı), diğerleri 2/3 — rapor=cüzdan
 - menü takımyıldızı (PB-033 tur 2): _SkyPainter bağlantı çizgisi PaintingStyle.stroke'suzdu — FILL dolgu dev gri açısal poligonlar çiziyordu (kullanıcı raporu); stroke + yakın-2-komşu takımyıldız ağı; aurora şeritleri yuvarlak join/cap + doygun-dar

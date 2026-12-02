@@ -1,0 +1,14 @@
+{
+  "protocol": 1,
+  "next": "Review passed on current digest; run `accept` and commit",
+  "failing": "",
+  "dirty": "",
+  "strategy": "review",
+  "attempt": "41dfa8177991fc19",
+  "repeats": 0,
+  "contract": "bdb45aa6069b76d9",
+  "usage": {
+    "checks": 1,
+    "seconds": 8.953
+  }
+}
