@@ -53,7 +53,8 @@ void main() {
       for (final (tag, level) in endsOf(kind)) {
         test('${_name(kind)} — $tag bölümde dokunmadan ≤ $maxPassive/20', () {
           final t = measure((_) => passiveRun(freshKind(kind, level)));
-          expect(t.won, lessThanOrEqualTo(maxPassive), reason: '$kind (bölüm $level): $t');
+          expectGateMax(t.won, maxPassive,
+              label: '$kind G1 (bölüm $level)');
         }, timeout: _long);
       }
     }
@@ -65,8 +66,8 @@ void main() {
       for (final (tag, level) in endsOf(kind)) {
         test('${_name(kind)} — $tag bölümde rastgele ≤ $maxRandom/20', () {
           final t = measure((s) => randomRun(freshKind(kind, level), s));
-          expect(t.won, lessThanOrEqualTo(maxRandom),
-              reason: '$kind (bölüm $level): $t');
+          expectGateMax(t.won, maxRandom,
+              label: '$kind G2 (bölüm $level)');
         }, timeout: _long);
       }
     }
@@ -87,8 +88,9 @@ void main() {
             if (r.won) won++;
             scores.write('${r.score} ');
           }
-          expect(won, greaterThanOrEqualTo(minWins),
-              reason: '$kind (bölüm $level) skorlar/hedef ${levelDef(level).target}: $scores');
+          expectGateMin(won, minWins,
+              label: '$kind G3 (bölüm $level) '
+                  'skorlar/hedef ${levelDef(level).target}: $scores');
         }, timeout: _long);
       }
     }

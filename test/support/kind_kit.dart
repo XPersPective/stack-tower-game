@@ -160,3 +160,17 @@ void expectGates(Tally passive, Tally random, String kind) {
   expect(random.won, lessThanOrEqualTo(2),
       reason: '$kind G2: rastgele kazanım ≤ 2/20 olmalı ($random)');
 }
+
+/// KAPI DENETİMİ (tek doğruluk noktası) — kalite kapılarının hepsi ve
+/// negatif test (PB-050) bunun üzerinden geçer. Böylece "kapı gerçekten
+/// kırmızıya dönüyor mu?" sorusu ölçülebilir.
+void expectGateMax(int value, int limit, {required String label}) {
+  expect(value, lessThanOrEqualTo(limit),
+      reason: '$label: $value > $limit (kapı ihlali)');
+}
+
+/// G3 denetimi: becerili bot kazanmalı.
+void expectGateMin(int value, int min, {required String label}) {
+  expect(value, greaterThanOrEqualTo(min),
+      reason: '$label: $value < $min (beceriyle kazanılamadı)');
+}

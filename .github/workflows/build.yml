@@ -12,8 +12,41 @@ on:
   workflow_dispatch:
 
 jobs:
+  # PB-050 — KALİTE KAPILARI: ayrı iş, CI'da SIKI denetim.
+  #   G1 dokunmadan kazanılmaz · G2 rastgele direnç · G3 beceriyle kazanılır
+  #   (25 turun 25'i) · G4 benzersizlik · G5 render sağlamlığı
+  #   + kare bütçesi (16.6 ms) — CI=true ile katı denetlenir.
+  # Ayrı iş olduğu için kapı kırılırsa derleme işi başlamaz.
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.2'
+          cache: true
+      - run: flutter pub get
+      - name: Kalite kapıları (G1-G5 + negatif kanıt)
+        run: flutter test test/quality_gates_test.dart test/quality_gates_negative_test.dart
+      - name: Kare bütçesi (her tür < 16.6 ms)
+        run: flutter test test/render_budget_test.dart
+      - name: Görsel kimlik kanıtı (25 türün temas sayfaları)
+        run: |
+          flutter test test/audit_visual_capture_test.dart
+          flutter test test/audit_contact_sheet_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-identity-sheets
+          path: .project-brain/evidence/audit-visual/sheets/*.png
+          retention-days: 14
+
   test:
     runs-on: ubuntu-latest
+    needs: gates
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

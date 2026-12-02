@@ -33,7 +33,11 @@ Verified present reality only. Markers: VERIFIED | OBSERVED | INFERRED | STALE |
 - `lib/services/storage.dart` — KeyValueStorage (SharedPreferences/Memory)
 - `lib/services/leaderboard_service.dart` — kalıcı skor kuyruğu + toplu flush + fetchBoard (dart:io taşıyıcı, ek paket yok)
 - `lib/services/session.dart` — oturum belirteci (SecureStore soyutlaması), AuthProvider arayüzü, hesap silme
-- `test/` — 336 test öğesi (flutter test 2026-10-30, hepsi yeşil): parite snapshot, ekonomi, drop, motor, twist, juice, ekran akışları, antoloji mini-oyunlar, pazar, dağıtım, duman + entegrasyon, skor istemcisi, premium anlık görüntü + ayarlar etkileşimi
+- `test/` — 760+ test öğesi (flutter test 2026-12-02, hepsi yeşil): parite
+  snapshot, ekonomi, drop, motor, twist, juice, ekran akışları, antoloji
+  mini-oyunları, mazar, dağıtım, duman + entegrasyon, skor istemcisi, premium
+  anlık görüntü + ayarlar etkileşimi, **kalite kapıları (G1-G5)**, **negatif
+  kapı kanıtı**, **kare bütçesi**, görsel kimlik denetimi: parite snapshot, ekonomi, drop, motor, twist, juice, ekran akışları, antoloji mini-oyunlar, pazar, dağıtım, duman + entegrasyon, skor istemcisi, premium anlık görüntü + ayarlar etkileşimi
 - `tools_js/gen_levels_snapshot.js` — JS parite fixture üreteci (node)
 - `worker/` — Cloudflare Workers + D1 API (auth/me/leaderboard/score/account; jwt.ts + providers.ts + logic.ts; node:test 12 test, 2026-10-30 yeşil)
 - `store/` — mağaza metinleri + gizlilik politikası; `.github/workflows/build.yml` — CI (analyze/test/appbundle)
@@ -73,9 +77,22 @@ Sources: `lib/screens/**`, `lib/preview/**`, `lib/ui/**`, `test/{widget,play_scr
 - premium katman (PB-031): aurora zemin + cam kartlar + gradyan butonlar; menü nefes alan logo; ayarlar G/Ç + hesap silme (onaylı, hata yolunda oturum korunur); 390×844 + 360×640'da taşmasız (snapshot + widget test kanıtı)
 
 ### anthology
-Status: VERIFIED (10/10 tür oynanabilir; PB-022/023/024/027/028 + PB-025/026 kabul edildi — denetimde LAUNCH hedeflerinin (0,0)'da doğması ve MERGE tahtasının hiç dolmaması düzeltildi)
-Sources: `lib/game/mini_game.dart`, `lib/game/kinds/*.dart`, `test/{catch,ring,launch,merge,path,sort}_test.dart`
-- MiniGame sözleşmesi; antoloji host play_screen içinde; RING tek halka uygulandı (çoklu iç/dış halka kapsam dışı — PB-024 inceleme MINOR)
+Status: VERIFIED (25/25 tür oynanabilir + kalite kapılı; PB-047 denetim → PB-048 yeniden yazım → PB-049 görsel kimlik → PB-050 kapılar KAPANDI)
+Sources: `lib/game/mini_game.dart`, `lib/game/kinds/*.dart`, `lib/game/fx/scene_kit.dart`, `test/quality_gates_test.dart`, `test/render_budget_test.dart`, `test/support/skill_bots.dart`
+- MiniGame sözleşmesi; antoloji host play_screen içinde
+- **25 türün 25'i de kalite kapısında**: G1 dokunmadan kazanılmaz · G2 rastgele
+  direnç (≤2/20) · G3 beceriyle kazanılır (≥16/20, gerçek girdi botuyla) ·
+  G4 benzersizlik · G5 render sağlamlığı → `test/quality_gates_test.dart` (181 test)
+- **Girdi modelleri 7 çeşit**: tek düğme, seç-koy, hedefli dokunuş, sol-sağ,
+  sürükle, bas-tut, yuvarlan (KATAMARI). `HoldGame.onHoldMove` ile basılı tut
+  türleri YÖNLENİR (play_screen ham işaretçi dinleyicisi ile beslenir —
+  hızlı sürüklemede `onTapDown` gelmediği için şarj/yön başlamıyordu).
+- **Mini-game RNG'leri bölüme göre tohumlanır** (DENGE, ZAMAN KIRICI, KATAMARI):
+  aynı bölüm aynı sonucu üretir → denge bir şans değil ölçülebilir kuvvet,
+  kalite kapıları tekrarlanabilir.
+- **Görsel kimlik (PB-049)**: her türün kendi imza katmanı
+  (`SceneKit._signature`) + HUD'ta türün kimlik rengi → ekran görüntüsünden
+  oyun tanınır. Kare bütçesi: en yüksek 3.2 ms/kare (sınır 16.6).
 
 ### construction-meta
 Status: VERIFIED (PB-029 DONE: tamamlanan bölüm adada yapı parçası yükseltir; haritada 1.2s ease-out yükselme + parıltı, blueprint metin/Semantics ipucu; dünya anıtı töreni görseli + harita obeliski PB-031 premium kapanışında: `MonumentCeremony` (ışık köprüleri) + `_drawMonument`)

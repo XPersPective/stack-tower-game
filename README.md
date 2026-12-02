@@ -1,8 +1,8 @@
 # Stack Tower Game
 
 Tek dokunuşla oynanan neon kule oyunu — Flutter (Android + iOS).
-150 bölüm, 10 farklı oyun türü, günlük meydan okuma, görünür inşaat meta'sı ve
-günlük tazelenen pazar yeri.
+150 bölüm, **25 farklı oyun türü** (her bölüm farklı bir mekanik), günlük
+meydan okuma, görünür inşaat meta'sı ve günlük tazelenen pazar yeri.
 
 Proje durumu ve iş listesi `.project-brain/` altında tutulur (tek gerçek kaynak):
 `current.md` (mevcut mimari), `target.md` (hedef), `tasks/` (açık işler),
@@ -17,7 +17,7 @@ Proje durumu ve iş listesi `.project-brain/` altında tutulur (tek gerçek kayn
 
 ```bash
 flutter pub get
-flutter test          # 341 test
+flutter test          # 760+ test (kalite kapıları dahil)
 flutter analyze
 flutter run           # bağlı cihaz/emülatör
 ```
@@ -142,7 +142,9 @@ flutter build apk --release         # doğrudan APK
 
 - `store/google-play.md`, `store/app-store.md` — metinler + veri güvenliği tabloları
 - `store/privacy-policy.html` — yayımlanacak gizlilik politikası
-- `.github/workflows/build.yml` — analyze + test + appbundle artifact
+- `.github/workflows/build.yml` — üç iş: (1) **kalite kapıları** (G1-G5 +
+  negatif kanıt + kare bütçesi + görsel kimlik kanıtı), (2) analyze + test +
+  worker + ses doğrulama, (3) release APK (cihaz başına) + AAB artifact
 
 ### Sürüm
 
