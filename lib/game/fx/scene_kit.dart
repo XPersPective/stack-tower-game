@@ -72,7 +72,7 @@ class SceneKit {
     return ((h ^ (h >> 16)) & 0xffff) / 0xffff;
   }
 
-  /// Tür için hazır fon: bölüm teması + tür vurgusu + tür motifi.
+  /// Tür için hazır fon: bölüm teması + tür vurgusu + tür motifi + İMZA.
   static void backdropFor(Canvas canvas, Size size,
       {required LevelDef def,
       required double time,
@@ -84,7 +84,8 @@ class SceneKit {
         scroll: scroll,
         horizon: horizon,
         motif: kSceneMotifs[def.kind] ?? SceneMotif.towers,
-        accentHue: kKindSpecs[def.kind]?.accentHue);
+        accentHue: kKindSpecs[def.kind]?.accentHue,
+        kind: def.kind);
   }
 
   /// Ortak atmosfer katmanı. Oyun sahnesinin EN ALTINA çizilir.
@@ -97,6 +98,7 @@ class SceneKit {
     double horizon = 0.8,
     SceneMotif motif = SceneMotif.towers,
     int? accentHue,
+    GameKind? kind,
     bool weather = true,
   }) {
     if (size.width <= 0 || size.height <= 0) return;
@@ -196,6 +198,14 @@ class SceneKit {
     // 5) türe özgü motif (ufun arkasında hayali silüet, vurgu rengine boyalı)
     _motif(canvas, w, h, hy, motif, accent, time, scroll);
 
+    // 5b) TÜRE ÖZGÜ İMZA EFEKTİ — ekran görüntüsünden oyunun tanınması için
+    // (PB-049 kabul ölçütü: "ekran görüntüsünden hangi oyun olduğu anlaşılır
+    // mı?"). Her türün kendi imzası var; hepsi oyun katmanının ARDINDA
+    // (oyuncuyu kapatmaz) ama derinlik zincirinde ayrı bir katmandır.
+    if (kind != null) {
+      _signature(canvas, w, h, hy, kind, accent, time, scroll);
+    }
+
     // 6) uzak + yakın dünya silüetleri (paralaks)
     _silhouettes(canvas, w, h, hy, theme, 0.16, h * 0.11, hsl(theme.glow, 38, 9, .82), scroll, 7);
     _silhouettes(canvas, w, h, hy + h * 0.045, theme, 0.38, h * 0.085, hsl(theme.glow, 42, 5, .95), scroll, 91);
@@ -239,6 +249,404 @@ class SceneKit {
           [0.0, 0.55, 1.0],
         ),
     );
+  }
+
+  /// TÜRE ÖZGÜ İMZA EFEKTİ (PB-049).
+  ///
+  /// Her türün ekranı kendinden ayrılır: bir görüntüden "bu hangi oyun?"
+  /// sorusu türler arasında ayırt edilebilir cevap almalı. İmzalar oyun
+  /// katmanının arkasında çizilir (oyuncuyu kapatmaz) ve vurgu rengini
+  /// kullanır — böylece türün kimliği (accentHue) dünyadan bağımsız okunur.
+  static void _signature(Canvas canvas, double w, double h, double hy,
+      GameKind kind, double accent, double time, double scroll) {
+    final line = Paint()
+      ..color = hsl(accent, 85, 70, .30)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()..color = hsl(accent, 70, 55, .16);
+    final glow = Paint()
+      ..color = hsl(accent, 95, 75, .22)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
+    final cy = h * 0.42;
+
+    switch (kind) {
+      // KULE — inşaat iskelesi ve blueprint kılavuz çizgileri
+      case GameKind.stack:
+        for (var i = 0; i < 4; i++) {
+          final x = w * (0.16 + i * 0.23) + (scroll * 0.12) % (w * 0.23);
+          canvas.drawLine(Offset(x, hy - h * 0.3), Offset(x, hy + h * 0.02), line);
+          for (var k = 0; k < 3; k++) {
+            final y = hy - h * 0.26 + k * h * 0.1;
+            canvas.drawLine(Offset(x, y), Offset(x + w * 0.16, y), line);
+          }
+        }
+
+      // YILDIZ AVCISI — düşen yıldız izleri + sepet kenarı parıltısı
+      case GameKind.catcher:
+        for (var i = 0; i < 7; i++) {
+          final x = w * hash(i, 71);
+          final y = (h * hash(i, 72) + time * 46 + scroll * 0.5) % h;
+          canvas.drawLine(Offset(x, y), Offset(x, y + 22), line);
+          canvas.drawCircle(Offset(x, y), 2.4, fill);
+        }
+        canvas.drawArc(
+          Rect.fromCenter(
+              center: Offset(w * 0.5, hy + h * 0.12),
+              width: w * 0.46,
+              height: w * 0.2),
+          math.pi,
+          math.pi,
+          false,
+          line,
+        );
+
+      // HALKA — radar taraması
+      case GameKind.ring:
+        final c = Offset(w * 0.5, cy);
+        for (var i = 0; i < 3; i++) {
+          canvas.drawCircle(c, w * (0.14 + i * 0.11), line);
+        }
+        final a = time * 1.2;
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, c.dy)
+            ..lineTo(c.dx + math.cos(a) * w * 0.36, c.dy + math.sin(a) * w * 0.36),
+          Paint()
+            ..color = hsl(accent, 95, 75, .18)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 12
+            ..strokeCap = StrokeCap.round,
+        );
+
+      // FIRLAT — fırlatma rayı + yörünge noktaları
+      case GameKind.launch:
+        final ox = w * 0.5, oy = hy + h * 0.1;
+        canvas.drawLine(Offset(ox - w * 0.3, oy), Offset(ox + w * 0.3, oy), line);
+        for (var i = 0; i <= 10; i++) {
+          final t = i / 10;
+          final x = ox + (t - 0.5) * w * 0.6;
+          final y = oy - math.sin(t * math.pi) * h * 0.28;
+          canvas.drawCircle(Offset(x, y), 2.6, fill);
+        }
+
+      // BİRLEŞTİR — eşleşen hücre bağlantıları
+      case GameKind.merge:
+        for (var i = 0; i < 6; i++) {
+          final x = w * (0.2 + (i % 3) * 0.3);
+          final y = cy + (i ~/ 3) * h * 0.12;
+          canvas.drawCircle(Offset(x, y), w * 0.06, line);
+          final x2 = w * (0.2 + ((i + 1) % 3) * 0.3);
+          final x3 = i < 3 ? x2 : x;
+          canvas.drawLine(Offset(x, y), Offset(x3, y), line);
+        }
+
+      // TEK ÇİZGİ — devre izleri ve düğüm noktaları
+      case GameKind.path:
+        for (var i = 0; i < 5; i++) {
+          final y0 = cy - h * 0.12 + i * h * 0.07;
+          final p = Path()..moveTo(0, y0);
+          for (var k = 1; k <= 6; k++) {
+            p.lineTo(w * k / 6, y0 + math.sin(k * 1.3 + i + time * 0.4) * h * 0.03);
+          }
+          canvas.drawPath(p, line);
+          for (var k = 1; k <= 5; k++) {
+            canvas.drawCircle(
+                Offset(w * k / 6, y0 + math.sin(k * 1.3 + i + time * 0.4) * h * 0.03),
+                2.2,
+                fill);
+          }
+        }
+
+      // SIRALA — dikey tüpler ve sıvı seviyeleri
+      case GameKind.sort:
+        for (var i = 0; i < 5; i++) {
+          final x = w * (0.16 + i * 0.17);
+          final r = Rect.fromLTWH(x - w * 0.05, cy - h * 0.16, w * 0.1, h * 0.32);
+          canvas.drawRRect(
+              RRect.fromRectAndRadius(r, const Radius.circular(12)), line);
+          final lv = (0.25 +
+                  0.6 *
+                      (0.5 + 0.5 * math.sin(time * 0.8 + i * 1.1))) *
+              r.height;
+          canvas.drawRect(
+              Rect.fromLTWH(r.left + 2, r.bottom - lv, r.width - 4, lv),
+              fill);
+        }
+
+      // DENGE — fulcrum + denge kirişi
+      case GameKind.balance:
+        final c = Offset(w * 0.5, hy + h * 0.02);
+        canvas.drawPath(
+            Path()
+              ..moveTo(c.dx, c.dy)
+              ..lineTo(c.dx - w * 0.12, c.dy + h * 0.08)
+              ..lineTo(c.dx + w * 0.12, c.dy + h * 0.08)
+              ..close(),
+            fill);
+        final tilt = math.sin(time * 0.9) * 0.18;
+        canvas.save();
+        canvas.translate(c.dx, c.dy);
+        canvas.rotate(tilt);
+        canvas.drawLine(Offset(-w * 0.28, 0), Offset(w * 0.28, 0), line);
+        canvas.drawCircle(Offset(-w * 0.28, 0), 5, glow);
+        canvas.drawCircle(Offset(w * 0.28, 0), 5, glow);
+        canvas.restore();
+
+      // SAVUN — kalkan kubbesi + altıgen doku
+      case GameKind.defend:
+        final c = Offset(w * 0.5, cy);
+        canvas.drawArc(
+            Rect.fromCenter(center: c, width: w * 0.5, height: w * 0.5),
+            math.pi,
+            math.pi,
+            false,
+            line);
+        for (var i = 0; i < 8; i++) {
+          final a = math.pi + (i + 0.5) * math.pi / 8;
+          canvas.drawLine(
+              Offset(c.dx + math.cos(a) * w * 0.25, c.dy + math.sin(a) * w * 0.25),
+              Offset(c.dx, c.dy),
+              line);
+        }
+
+      // RİTİM — equalizer barları
+      case GameKind.rhythm:
+        for (var i = 0; i < 13; i++) {
+          final x = w * 0.08 + i * w * 0.07;
+          final amp = 0.25 +
+              0.7 *
+                  (0.5 +
+                      0.5 *
+                          math.sin(time * 3.1 + i * 0.7) *
+                              math.sin(time * 1.3 + i * 0.21));
+          final hgt = h * 0.26 * amp;
+          canvas.drawRect(
+              Rect.fromLTWH(x - 3, cy + h * 0.14 - hgt, 6, hgt),
+              fill);
+        }
+
+      // RENK KAPI — dikey ışık perdeleri
+      case GameKind.colorGate:
+        for (var i = 0; i < 4; i++) {
+          final x = w * (0.2 + i * 0.2);
+          final bw = w * 0.075;
+          final hgt = h * 0.3;
+          canvas.drawRect(
+              Rect.fromLTWH(x - bw / 2, cy - hgt / 2, bw, hgt),
+              Paint()
+                ..shader = ui.Gradient.linear(
+                  Offset(0, cy - hgt / 2),
+                  Offset(0, cy + hgt / 2),
+                  [hsl(accent + i * 40, 90, 70, .02), hsl(accent + i * 40, 90, 72, .26)],
+                ),
+          );
+          canvas.drawRect(
+              Rect.fromLTWH(x - bw / 2, cy - hgt / 2, bw, hgt),
+              line);
+        }
+
+      // NEON TEMİZLİK — bal peteği kafes
+      case GameKind.neonClean:
+        final r = w * 0.075;
+        for (var row = 0; row < 4; row++) {
+          for (var col = 0; col < 5; col++) {
+            final x = w * 0.14 + col * w * 0.18 + (row.isOdd ? w * 0.09 : 0);
+            final y = cy - h * 0.1 + row * r * 1.5;
+            final p = Path();
+            for (var k = 0; k < 6; k++) {
+              final a = math.pi / 3 * k + math.pi / 6;
+              final px = x + math.cos(a) * r, py = y + math.sin(a) * r;
+              k == 0 ? p.moveTo(px, py) : p.lineTo(px, py);
+            }
+            p.close();
+            canvas.drawPath(p, line);
+          }
+        }
+
+      // ÇEVRELE — hedef retikülü + yakalama çemberi
+      case GameKind.encircle:
+        final c = Offset(w * 0.5, cy);
+        for (var i = 0; i < 3; i++) {
+          final rr = w * (0.18 + i * 0.1);
+          for (var k = 0; k < 12; k++) {
+            final a = k * math.pi / 6 + time * 0.3;
+            canvas.drawLine(
+                Offset(c.dx + math.cos(a) * rr, c.dy + math.sin(a) * rr),
+                Offset(c.dx + math.cos(a) * (rr + 9), c.dy + math.sin(a) * (rr + 9)),
+                line);
+          }
+        }
+
+      // ZİNCİR — halka halka zincir
+      case GameKind.chain:
+        for (var i = 0; i < 7; i++) {
+          final x = w * 0.16 + i * w * 0.11;
+          final y = cy + math.sin(i * 0.9 + time * 0.7) * h * 0.02;
+          canvas.save();
+          canvas.translate(x, y);
+          canvas.rotate(i.isEven ? 0.5 : -0.5);
+          canvas.drawOval(
+              Rect.fromCenter(center: Offset.zero, width: w * 0.1, height: w * 0.055),
+              line);
+          canvas.restore();
+        }
+
+      // PİN SIRRI — yol şeridi ve kavşak tabelaları
+      case GameKind.pinRoute:
+        final y = cy + h * 0.06;
+        canvas.drawLine(Offset(0, y), Offset(w, y), line);
+        for (var i = 0; i < 7; i++) {
+          final x = w * (0.06 + i * 0.15) + (scroll * 0.2) % (w * 0.15);
+          canvas.drawRect(
+              Rect.fromLTWH(x, y - 3, w * 0.07, 6),
+              fill);
+        }
+        for (var i = 0; i < 3; i++) {
+          final x = w * (0.22 + i * 0.28);
+          canvas.drawLine(Offset(x, y), Offset(x, y - h * 0.12), line);
+          canvas.drawCircle(Offset(x, y - h * 0.12), 4, glow);
+        }
+
+      // NEON AKIŞ — akış çizgileri
+      case GameKind.flowLink:
+        for (var i = 0; i < 6; i++) {
+          final p = Path();
+          for (var k = 0; k <= 14; k++) {
+            final x = w * k / 14;
+            final y = cy - h * 0.12 +
+                i * h * 0.045 +
+                math.sin(k * 0.7 + time * 1.3 + i * 0.6) * h * 0.03;
+            k == 0 ? p.moveTo(x, y) : p.lineTo(x, y);
+          }
+          canvas.drawPath(p, line);
+        }
+
+      // ZAMAN KIRICI — saat kadranı ve donmuş halka
+      case GameKind.timeFreeze:
+        final c = Offset(w * 0.5, cy);
+        canvas.drawCircle(c, w * 0.19, line);
+        for (var i = 0; i < 12; i++) {
+          final a = i * math.pi / 6;
+          canvas.drawLine(
+              Offset(c.dx + math.cos(a) * w * 0.16, c.dy + math.sin(a) * w * 0.16),
+              Offset(c.dx + math.cos(a) * w * 0.19, c.dy + math.sin(a) * w * 0.19),
+              line);
+        }
+        canvas.drawLine(c, Offset(c.dx + math.cos(time * 0.3) * w * 0.13,
+            c.dy + math.sin(time * 0.3) * w * 0.13), line);
+
+      // DÖNDÜR-GEÇ — dişli çark ve dönüş yayı
+      case GameKind.rotFit:
+        final c = Offset(w * 0.5, cy);
+        final rr = w * 0.17;
+        canvas.drawCircle(c, rr * 0.7, line);
+        for (var i = 0; i < 8; i++) {
+          final a = i * math.pi / 4 + time * 0.5;
+          canvas.drawRect(
+              Rect.fromCenter(
+                  center: Offset(c.dx + math.cos(a) * rr, c.dy + math.sin(a) * rr),
+                  width: rr * 0.34,
+                  height: rr * 0.22),
+              fill);
+        }
+        canvas.drawArc(
+            Rect.fromCircle(center: c, radius: rr * 1.35),
+            time * 0.8,
+            1.4,
+            false,
+            line);
+
+      // KATAMARİ ROLL — hız çizgileri ve yuvarlanma izi
+      case GameKind.katamariRoll:
+        for (var i = 0; i < 8; i++) {
+          final y = cy - h * 0.1 + i * h * 0.032;
+          final len = w * (0.16 + 0.3 * hash(i, 81)) *
+              (0.6 + 0.4 * math.sin(time * 2 + i));
+          final x = (w * 1.3 - (scroll * 1.6 + time * 130) % (w * 1.5));
+          canvas.drawLine(Offset(x, y), Offset(x + len, y), line);
+        }
+
+      // RENK LABI — boya damlaları ve renk çemberi
+      case GameKind.colorMix:
+        final c = Offset(w * 0.5, cy);
+        canvas.drawArc(
+            Rect.fromCircle(center: c, radius: w * 0.2), 0, math.pi * 1.6, false,
+            line);
+        for (var i = 0; i < 7; i++) {
+          final a = i * math.pi * 2 / 7 + time * 0.4;
+          final rr = w * (0.12 + 0.05 * math.sin(time + i));
+          canvas.drawCircle(
+              Offset(c.dx + math.cos(a) * rr, c.dy + math.sin(a) * rr),
+              w * 0.022,
+              fill);
+        }
+
+      // YIKIM EKİBİ — vinç kolu ve sarkaç
+      case GameKind.wreckingCrew:
+        final ox = w * 0.72, oy = cy - h * 0.14;
+        canvas.drawLine(Offset(ox, oy), Offset(ox - w * 0.3, oy), line);
+        canvas.drawLine(Offset(ox, oy), Offset(ox, oy + h * 0.12), line);
+        final sw = math.sin(time * 1.1) * w * 0.16;
+        canvas.drawLine(Offset(ox - w * 0.3, oy), Offset(ox - w * 0.3 + sw, oy + h * 0.2),
+            line);
+        canvas.drawCircle(Offset(ox - w * 0.3 + sw, oy + h * 0.2), w * 0.045, glow);
+
+      // DÜĞÜM ÇÖZ — ip düğümleri
+      case GameKind.untangle:
+        for (var i = 0; i < 4; i++) {
+          final x = w * (0.24 + i * 0.17);
+          final y = cy + math.sin(i * 1.4 + time * 0.5) * h * 0.04;
+          canvas.drawOval(
+              Rect.fromCenter(center: Offset(x, y), width: w * 0.13, height: w * 0.08),
+              line);
+        }
+
+      // YANKI — yankı panelleri
+      case GameKind.echo:
+        for (var i = 0; i < 4; i++) {
+          final r = Rect.fromCenter(
+              center: Offset(w * 0.5, cy),
+              width: w * (0.2 + i * 0.14),
+              height: h * (0.12 + i * 0.06));
+          canvas.drawRRect(
+              RRect.fromRectAndRadius(r, const Radius.circular(10)),
+              line);
+        }
+
+      // IŞIK HUZMESİ — ayna panelleri ve yansıma
+      case GameKind.lightBeam:
+        final c = Offset(w * 0.5, cy);
+        for (var i = 0; i < 3; i++) {
+          final a = -0.5 + i * 0.5;
+          final x = c.dx + math.cos(a) * w * 0.3;
+          final y = c.dy + math.sin(a) * h * 0.14;
+          canvas.save();
+          canvas.translate(x, y);
+          canvas.rotate(a);
+          canvas.drawRect(
+              Rect.fromCenter(center: Offset.zero, width: w * 0.05, height: h * 0.1),
+              line);
+          canvas.restore();
+          canvas.drawLine(c, Offset(x, y), line);
+        }
+
+      // AYNA İKİZ — dikey ayna ekseni ve yansıma
+      case GameKind.mirrorTwins:
+        final mx = w * 0.5;
+        canvas.drawLine(Offset(mx, hy - h * 0.28), Offset(mx, hy + h * 0.02), line);
+        for (var i = 0; i < 4; i++) {
+          final y = cy - h * 0.12 + i * h * 0.07;
+          final r = w * 0.06;
+          canvas.drawCircle(Offset(mx - w * 0.16, y), r, line);
+          canvas.drawCircle(Offset(mx + w * 0.16, y), r, line);
+          canvas.drawLine(
+              Offset(mx - w * 0.16 - r, y), Offset(mx - w * 0.16 + r, y), line);
+          canvas.drawLine(
+              Offset(mx + w * 0.16 - r, y), Offset(mx + w * 0.16 + r, y), line);
+        }
+
+    }
   }
 
   /// Dünya silüeti: `WorldTheme.silhouette` türüne göre biçim.

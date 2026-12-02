@@ -489,18 +489,40 @@ class PlayScreenState extends State<PlayScreen>
                                     decoration: BoxDecoration(
                                       borderRadius:
                                           BorderRadius.circular(AppRadius.pill),
-                                      color:
-                                          Colors.white.withValues(alpha: .08),
+                                      // PB-049: tür rozeti türün KİMLİK
+                                      // rengini taşır (accentHue) → HUD'dan
+                                      // hangi oyun olduğu tek bakışta okunur.
+                                      color: HSLColor.fromAHSL(
+                                              1, spec.accentHue % 360, .55, .30)
+                                          .toColor()
+                                          .withValues(alpha: .34),
                                       border: Border.all(
-                                          color: Colors.white
-                                              .withValues(alpha: .18)),
+                                          color: HSLColor.fromAHSL(1,
+                                                  spec.accentHue % 360, .8, .68)
+                                              .toColor()
+                                              .withValues(alpha: .55),
+                                          width: 1.2),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: HSLColor.fromAHSL(1,
+                                                  spec.accentHue % 360, .9, .6)
+                                              .toColor()
+                                              .withValues(alpha: .22),
+                                          blurRadius: 10,
+                                        ),
+                                      ],
                                     ),
                                     child: Text('${spec.icon} ${spec.name}',
                                         overflow: TextOverflow.ellipsis,
                                         maxLines: 1,
                                         style: Theme.of(context)
                                             .textTheme
-                                            .bodySmall),
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: .3,
+                                            )),
                                   ),
                                 ),
                               ),

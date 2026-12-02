@@ -235,13 +235,50 @@ void main() {
       return sw.elapsedMicroseconds / n / 1000;
     }
 
-    final heavyRaster = await rasterAvg(e);
-    e.flashT = 0;
-    e.particles.clear();
-    e.confetti.clear();
-    e.rings.clear();
-    e.debris.clear();
-    final plainRaster = await rasterAvg(e);
+    // Ölçüm PARALEL test yükünde gürültülüdür: iki ardışık ölçümden biri
+    // bozulursa oran 2'yi aşabilir. Bu yüzden 3 tur DÖNÜŞÜMLÜ ölçülür ve
+    // her durumun EN KÜÇÜK değeri kullanılır (gürültü yalnız yukarı kaydırır).
+    final fxParts = List.of(e.particles);
+    final fxConfetti = List.of(e.confetti);
+    final fxRings = List.of(e.rings);
+    final fxDebris = List.of(e.debris);
+    final fxFlash = e.flashT;
+
+    void restoreFx() {
+      e.particles
+        ..clear()
+        ..addAll(fxParts);
+      e.confetti
+        ..clear()
+        ..addAll(fxConfetti);
+      e.rings
+        ..clear()
+        ..addAll(fxRings);
+      e.debris
+        ..clear()
+        ..addAll(fxDebris);
+      e.flashT = fxFlash;
+    }
+
+    void clearFx() {
+      e.flashT = 0;
+      e.particles.clear();
+      e.confetti.clear();
+      e.rings.clear();
+      e.debris.clear();
+    }
+
+    var heavyRaster = double.infinity;
+    var plainRaster = double.infinity;
+    for (var round = 0; round < 3; round++) {
+      restoreFx();
+      final h = await rasterAvg(e);
+      if (h < heavyRaster) heavyRaster = h;
+      clearFx();
+      final p = await rasterAvg(e);
+      if (p < plainRaster) plainRaster = p;
+    }
+    restoreFx();
     // ignore: avoid_print
     print('juice raster (CPU Skia): yoğun=${heavyRaster.toStringAsFixed(1)}ms '
         'düz=${plainRaster.toStringAsFixed(1)}ms oran=${(heavyRaster / plainRaster).toStringAsFixed(2)}');
