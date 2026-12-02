@@ -11,6 +11,9 @@ git:
   push: "manual"
 
 commands:
-  test: "flutter test"
+  # Kullanıcı yönü (2026-12-02): ağır test/derleme yerel makinede çalıştırılmaz.
+  # gates/test/android işleri GitHub Actions'da (ücretsiz public repo) koşar;
+  # bu komut mevcut HEAD için o kanıtı doğrular.
+  test: "python tools/ci_verify.py"
   lint: "flutter analyze"
   build: "flutter build apk --debug"

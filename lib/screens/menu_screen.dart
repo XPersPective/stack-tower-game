@@ -33,168 +33,191 @@ class _MenuScreenState extends State<MenuScreen> {
         hue: 268,
         accentHue: 210,
         child: SafeArea(
-          child: LayoutBuilder(builder: (context, constraints) {
-            final compact = constraints.maxHeight < 680;
-            return Stack(
-              children: [
-                // gökyüzü: topladığın her yıldız gökte bir yıldız (konseptin ödülü)
-                Positioned.fill(child: _SkyConstellation(stars: stars)),
-                SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 28, vertical: 12),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(height: compact ? 6 : 24),
-                          const _AnimatedLogo(),
-                          SizedBox(height: compact ? 10 : 18),
-                          _StatStrip(session: session),
-                          SizedBox(height: compact ? 18 : 30),
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 120),
-                            child: GradientButton(
-                              label: 'OYNA',
-                              icon: Icons.play_arrow_rounded,
-                              expand: true,
-                              height: 60,
-                              colors: const [
-                                Color(0xFF2E1E86),
-                                Color(0xFF12407E),
-                                Color(0xFF451C7A),
-                              ],
-                              onTap: () =>
-                                  Navigator.pushNamed(context, Routes.map),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 680;
+              return Stack(
+                children: [
+                  // gökyüzü: topladığın her yıldız gökte bir yıldız (konseptin ödülü)
+                  Positioned.fill(child: _SkyConstellation(stars: stars)),
+                  SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 28,
+                          vertical: 12,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox(height: compact ? 6 : 24),
+                            const _AnimatedLogo(),
+                            SizedBox(height: compact ? 10 : 18),
+                            _StatStrip(session: session),
+                            SizedBox(height: compact ? 18 : 30),
+                            FadeSlideIn(
+                              delay: const Duration(milliseconds: 120),
+                              child: GradientButton(
+                                label: 'OYNA',
+                                icon: Icons.play_arrow_rounded,
+                                expand: true,
+                                height: 60,
+                                colors: const [
+                                  Color(0xFF2E1E86),
+                                  Color(0xFF12407E),
+                                  Color(0xFF451C7A),
+                                ],
+                                onTap: () =>
+                                    Navigator.pushNamed(context, Routes.map),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpace.md),
-                          // PB-038: MESAJLAR — sosyal katman (bot sohbeti)
-                          // PB-039: okunmamış bot mesajı → bildirim balonu
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 180),
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                GradientButton(
-                                  label: 'MESAJLAR',
-                                  icon: Icons.chat_bubble_outline_rounded,
-                                  expand: true,
-                                  height: 52,
-                                  colors: const [
-                                    Color(0xFF1F4A5E),
-                                    Color(0xFF16404F),
-                                  ],
-                                  onTap: () => Navigator.pushNamed(
-                                      context, Routes.social),
-                                ),
-                                if (session.state.socialUnread > 0)
-                                  Positioned(
-                                    top: -6,
-                                    right: 10,
-                                    // PB-039: statik balon — animasyonlu
-                                    // sürüm cihazda sonsuz yeniden kurulum
-                                    // döngüsüne giriyordu (CPU %100 askı)
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: NeonPalette.magenta,
-                                        borderRadius:
-                                            BorderRadius.circular(12),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: NeonPalette.magenta
-                                                .withValues(alpha: .5),
-                                            blurRadius: 10,
+                            const SizedBox(height: AppSpace.md),
+                            // PB-038: MESAJLAR — sosyal katman (bot sohbeti)
+                            // PB-039: okunmamış bot mesajı → bildirim balonu
+                            FadeSlideIn(
+                              delay: const Duration(milliseconds: 180),
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  GradientButton(
+                                    label: 'MESAJLAR',
+                                    icon: Icons.chat_bubble_outline_rounded,
+                                    expand: true,
+                                    height: 52,
+                                    colors: const [
+                                      Color(0xFF1F4A5E),
+                                      Color(0xFF16404F),
+                                    ],
+                                    onTap: () => Navigator.pushNamed(
+                                      context,
+                                      Routes.social,
+                                    ),
+                                  ),
+                                  if (session.state.socialUnread > 0)
+                                    Positioned(
+                                      top: -6,
+                                      right: 10,
+                                      // PB-039: statik balon — animasyonlu
+                                      // sürüm cihazda sonsuz yeniden kurulum
+                                      // döngüsüne giriyordu (CPU %100 askı)
+                                      child: Semantics(
+                                        container: true,
+                                        label:
+                                            'Okunmamış mesaj: '
+                                            '${session.state.socialUnread}',
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
                                           ),
-                                        ],
+                                          decoration: BoxDecoration(
+                                            color: NeonPalette.magenta,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: NeonPalette.magenta
+                                                    .withValues(alpha: .5),
+                                                blurRadius: 10,
+                                              ),
+                                            ],
+                                          ),
+                                          child: Text(
+                                            '${session.state.socialUnread}',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                      child: Text(
-                                        '${session.state.socialUnread}',
-                                        style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w900,
-                                            color: Colors.white),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.md),
+                            FadeSlideIn(
+                              delay: const Duration(milliseconds: 200),
+                              child: GradientButton(
+                                label: 'SERBEST MOD',
+                                icon: Icons.all_inclusive_rounded,
+                                expand: true,
+                                height: 52,
+                                colors: const [
+                                  Color(0xFF243A78),
+                                  Color(0xFF182A52),
+                                ],
+                                onTap: () => Navigator.pushNamed(
+                                  context,
+                                  Routes.playEndless,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.md),
+                            FadeSlideIn(
+                              delay: const Duration(milliseconds: 280),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _SmallMenuButton(
+                                      label: 'GÖREVLER',
+                                      icon: Icons.checklist_rounded,
+                                      color: NeonPalette.amber,
+                                      onTap: () => Navigator.pushNamed(
+                                        context,
+                                        Routes.missions,
                                       ),
                                     ),
                                   ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: AppSpace.md),
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 200),
-                            child: GradientButton(
-                              label: 'SERBEST MOD',
-                              icon: Icons.all_inclusive_rounded,
-                              expand: true,
-                              height: 52,
-                              colors: const [
-                                Color(0xFF243A78),
-                                Color(0xFF182A52),
-                              ],
-                              onTap: () =>
-                                  Navigator.pushNamed(context, Routes.playEndless),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpace.md),
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 280),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: _SmallMenuButton(
-                                    label: 'GÖREVLER',
-                                    icon: Icons.checklist_rounded,
-                                    color: NeonPalette.amber,
-                                    onTap: () => Navigator.pushNamed(
-                        context, Routes.missions),
+                                  const SizedBox(width: AppSpace.md),
+                                  Expanded(
+                                    child: _SmallMenuButton(
+                                      label: 'MAĞAZA',
+                                      icon: Icons.storefront_rounded,
+                                      color: NeonPalette.magenta,
+                                      onTap: () => Navigator.pushNamed(
+                                        context,
+                                        Routes.shop,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: AppSpace.md),
-                                Expanded(
-                                  child: _SmallMenuButton(
-                                    label: 'MAĞAZA',
-                                    icon: Icons.storefront_rounded,
-                                    color: NeonPalette.magenta,
-                                    onTap: () => Navigator.pushNamed(
-                        context, Routes.shop),
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          SizedBox(height: compact ? 14 : 26),
-                          FadeSlideIn(
-                            delay: const Duration(milliseconds: 360),
-                            child: _FooterNote(),
-                          ),
-                          SizedBox(height: compact ? 6 : 16),
-                        ],
+                            SizedBox(height: compact ? 14 : 26),
+                            FadeSlideIn(
+                              delay: const Duration(milliseconds: 360),
+                              child: _FooterNote(),
+                            ),
+                            SizedBox(height: compact ? 6 : 16),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                // ses düğmesi + ayarlar
-                Positioned(
-                  top: 4,
-                  right: 4,
-                  child: FadeSlideIn(
-                    delay: const Duration(milliseconds: 420),
-                    child: _RoundIconButton(
-                      icon: Icons.settings_rounded,
-                      tooltip: 'Ayarlar',
-                      onTap: () => Navigator.pushNamed(context, Routes.settings),
+                  // ses düğmesi + ayarlar
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: FadeSlideIn(
+                      delay: const Duration(milliseconds: 420),
+                      child: _RoundIconButton(
+                        icon: Icons.settings_rounded,
+                        tooltip: 'Ayarlar',
+                        onTap: () =>
+                            Navigator.pushNamed(context, Routes.settings),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            );
-          }),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -246,26 +269,34 @@ class _AnimatedLogoState extends State<_AnimatedLogo>
               shaderCallback: (b) => const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [NeonPalette.cyan, Color(0xFFB8F3FF), NeonPalette.magenta],
+                colors: [
+                  NeonPalette.cyan,
+                  Color(0xFFB8F3FF),
+                  NeonPalette.magenta,
+                ],
               ).createShader(b),
               blendMode: BlendMode.srcIn,
               child: Text(
                 'STACK TOWER',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                      fontSize: 40,
-                      letterSpacing: 2.5,
-                      shadows: [
-                        Shadow(
-                            color: NeonPalette.cyan
-                                .withValues(alpha: 0.30 + t * 0.30),
-                            blurRadius: glow),
-                        Shadow(
-                            color: NeonPalette.magenta
-                                .withValues(alpha: 0.18 + t * 0.22),
-                            blurRadius: glow + 14),
-                      ],
+                  fontSize: 40,
+                  letterSpacing: 2.5,
+                  shadows: [
+                    Shadow(
+                      color: NeonPalette.cyan.withValues(
+                        alpha: 0.30 + t * 0.30,
+                      ),
+                      blurRadius: glow,
                     ),
+                    Shadow(
+                      color: NeonPalette.magenta.withValues(
+                        alpha: 0.18 + t * 0.22,
+                      ),
+                      blurRadius: glow + 14,
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 2),
@@ -273,11 +304,11 @@ class _AnimatedLogoState extends State<_AnimatedLogo>
               animation: _c,
               builder: (context, _) => Opacity(
                 opacity: 0.55 + 0.35 * t,
-                child: Text('G A M E',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: NeonPalette.textDim,
-                          letterSpacing: 12,
-                        )),
+                child: Text(
+                  'G A M E',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: NeonPalette.textDim, letterSpacing: 12),
+                ),
               ),
             ),
           ],
@@ -307,7 +338,9 @@ class _StatStrip extends StatelessWidget {
           onTap: () => Navigator.pushNamed(context, Routes.rank),
           child: GlassPanel(
             padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.lg, vertical: AppSpace.md),
+              horizontal: AppSpace.lg,
+              vertical: AppSpace.md,
+            ),
             radius: AppRadius.pill,
             glow: false,
             child: Row(
@@ -325,8 +358,11 @@ class _StatStrip extends StatelessWidget {
                         color: NeonPalette.star,
                       ),
                       _Stat(
-                        icon: Icon(Icons.emoji_events_rounded,
-                            size: 17, color: NeonPalette.amber),
+                        icon: Icon(
+                          Icons.emoji_events_rounded,
+                          size: 17,
+                          color: NeonPalette.amber,
+                        ),
                         label: '${session.state.best}',
                         color: NeonPalette.amber,
                       ),
@@ -339,8 +375,11 @@ class _StatStrip extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpace.sm),
-                const Icon(Icons.chevron_right_rounded,
-                    size: 20, color: NeonPalette.textDim),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: NeonPalette.textDim,
+                ),
               ],
             ),
           ),
@@ -393,11 +432,11 @@ class _Stat extends StatelessWidget {
       children: [
         icon,
         const SizedBox(width: 7),
-        Text(label,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
-                ?.copyWith(color: color, fontWeight: FontWeight.w800)),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(color: color, fontWeight: FontWeight.w800),
+        ),
       ],
     );
   }
@@ -509,10 +548,7 @@ class _SkyConstellation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: CustomPaint(
-        painter: _SkyPainter(stars),
-        size: Size.infinite,
-      ),
+      child: CustomPaint(painter: _SkyPainter(stars), size: Size.infinite),
     );
   }
 }
@@ -524,7 +560,9 @@ class _SkyPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const total = 42;
-    final lit = starCount <= 0 ? 0 : (starCount * total / 450).clamp(1, total).round();
+    final lit = starCount <= 0
+        ? 0
+        : (starCount * total / 450).clamp(1, total).round();
     final line = Paint()
       ..color = const Color(0x22AACDFF)
       // DÜZELTME: style belirtilmemişti → varsayılan FILL, zikzak çizgiyi dev
@@ -543,8 +581,12 @@ class _SkyPainter extends CustomPainter {
 
     final pts = <Offset>[];
     for (var i = 0; i < total; i++) {
-      pts.add(Offset(size.width * (0.06 + rnd() * 0.88),
-          size.height * (0.04 + rnd() * 0.30)));
+      pts.add(
+        Offset(
+          size.width * (0.06 + rnd() * 0.88),
+          size.height * (0.04 + rnd() * 0.30),
+        ),
+      );
     }
     // bağlantı çizgileri: her yıldız en yakın 2 komşusuna — klasik takımyıldız
     // ağı (ardışık zikzak yerine; artık yalnız stroke çizilir, FILL dolgusu yok)
@@ -552,8 +594,7 @@ class _SkyPainter extends CustomPainter {
     for (var i = 0; i < total; i++) {
       final dists = <(double, int)>[
         for (var j = 0; j < total; j++)
-          if (j != i)
-            ((pts[i] - pts[j]).distanceSquared, j),
+          if (j != i) ((pts[i] - pts[j]).distanceSquared, j),
       ]..sort((a, b) => a.$1.compareTo(b.$1));
       for (var k = 0; k < 2 && k < dists.length; k++) {
         if (dists[k].$1 > 190 * 190) continue; // yalnız yakın komşular

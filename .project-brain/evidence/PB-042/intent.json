@@ -1,0 +1,8 @@
+{
+  "contract": "c2e3355cfe7ba5ca",
+  "epoch": "de3e4b1a6fa2128a",
+  "independent": false,
+  "intent": "9229a084bb891d7f",
+  "note": "Kalan isleri solo tamamla: dogrulama GitHub Actions uzerinden (tools/ci_verify.py), Target/Goal degismedi",
+  "protocol": 1
+}

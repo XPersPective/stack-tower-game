@@ -7,6 +7,7 @@ Verified present reality only. Markers: VERIFIED | OBSERVED | INFERRED | STALE |
 - Paket kimliği (geliştirme): com.stacktower.stack_tower_game; uygulama adı "Stack Tower Game" (VERIFIED)
 - Kaynak oyun: HTML/JS + Capacitor; `reference/www/` içinde donduruldu (VERIFIED)
 - Premium katman: aurora canlı gökyüzü + cam panel + gradyan buton kütüphanesi `lib/ui/`; ortam animasyonları `AmbientMotion` kapısıyla testte kapalı (VERIFIED — PB-031 kapanışı)
+- Doğrulama (kullanıcı yönü 2026-12-02): ağır test/derleme/captcha yerel makinede çalıştırılmaz; `gates`/`test`/`android` işleri GitHub Actions'da koşar. `python tools/ci_verify.py` mevcut HEAD için CI sonucunu ve APK/AAB artifact'larını doğrular (VERIFIED — son run 46950828548, head b219edf)
 
 ## Map
 <!-- path — role. Orientation index: read this instead of exploring. <=40 lines. -->
