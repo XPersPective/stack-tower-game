@@ -1,8 +1,13 @@
 /// KATAMARİ ROLL — Büyüme (PB-043, DESIGN-20GAMES #11: Katamari).
 ///
 /// Katamari/Agar DNA'sı tek dokunuşla: top yuvarlanır; DOKUNDUĞUN YARIM
-/// (sol/sağ) yöne hız kazanır. Kendinden KÜÇÜK blokları yut → BÜYÜR ve
-/// skor; BÜYÜK bloğa dokunmak ölümcül (kalkan: sekme + dokunulmazlık).
+/// (sol/sağ) yöne hız kazanır.
+///
+/// PB-049 — tek kural: **YUVARLAN**. Yem yalnız hızlı yuvarlanırken toplanır
+/// (yavaş top yemi ezer geçer); kendinden büyük "kaya" blokları hızlı top
+/// tarafından EZİLİR, yavaş top dokunursa kalkan gider. Böylece oyuncu
+/// yalnız durmamaya çalışır: ritmi tutmak = büyümek = hedefe ulaşmak.
+///
 /// Arena ekrandan geniş — kamera topu takip eder. Hedef: def.target yutma.
 library;
 
@@ -43,14 +48,37 @@ class KatamariRollGame implements MiniGame {
 
   final List<RollBlock> blocks = [];
   final List<RollPop> pops = [];
+  double _lastFoodT = -99;
 
   int _score = 0, _perfects = 0, _combo = 0, _shields = 1, _eaten = 0;
   bool _over = false;
   bool _reached = false;
   double time = 0, flash = 0, shake = 0, invuln = 0;
-  final math.Random _rnd = math.Random();
+  /// PB-049: oyun RNG'si BÖLÜME GÖRE TOHUMLANIR → aynı bölüm her zaman
+  /// aynı düzeni üretir. Bölümler tekrarlanabilir ve ölçülebilir olur
+  /// (kalite kapıları tekrarlanabilir ölçüm yapar).
+  math.Random _rnd = math.Random();
 
   int get ballSize => 1 + (_eaten / 4).floor().clamp(0, 4);
+
+  /// PB-049 "yuvarlanıp büyü": yem yalnız HIZLI yuvarlanırken toplanır.
+  /// Tek dokunuşun verdiği itki (190) bu eşiğin altında → oyuncu topu
+  /// "yuvarlanır" tutmak zorunda. Rastgele dokunuş yuvarlama ritmini
+  /// bozduğu için yem toplayamaz (beceri kapısı).
+  static const double kRollGate = 375;
+
+  /// Top yeterince hızlı mı (yem toplanır / kaya ezilir)?
+  bool get isRolling => vx.abs() >= kRollGate * scale;
+
+  /// Bir bloğun çarpışma yarıçapı (test botları da kullanır).
+  double blockRadius(int size) => 8.0 + size * 5.5 * scale;
+
+  /// Topun çarpışma yarıçapı (görselden %15 küçük — cömertlik).
+  double get hitRadius => ballR * 0.85;
+
+  /// Kaya ile yem arasındaki emniyet payı (bölge garantisi ve bot aynı
+  /// değeri kullanır — aksi hâlde bot "hücrede yem yok" deyip kilitlenir).
+  double get cellPad => ballR * 0.85 + 4;
 
   @override
   int get score => _score;
@@ -77,6 +105,7 @@ class KatamariRollGame implements MiniGame {
       {required MiniGameHost host, int shields = 1, int hue = 200}) {
     _def = def;
     _host = host;
+    _rnd = math.Random(def.i * 7919 + 104729);
     _score = 0;
     _perfects = 0;
     _combo = 0;
@@ -88,28 +117,115 @@ class KatamariRollGame implements MiniGame {
     flash = 0;
     shake = 0;
     invuln = 0.8;
-    x = arenaW / 2;
+    resize(w, h); // arena genişliği + top yarıçapı blok ekilmeden önce hazır
+    x = w * 0.5; // ilk ekranın ortası (kamera 0'da başlar)
     y = h * 0.68;
     vx = 0;
     facing = 1;
     camX = 0;
     blocks.clear();
     pops.clear();
-    _seedBlocks(math.max(4, def.target + 6));
-    resize(w, h);
+    _lastFoodT = -99;
+    // blok SAYISI değil YOĞUNLUK önemlidir: 10 blok ~1.7 ekran → aralarında
+    // geçilebilir boşluk kalır (hedef sayısı yenen blokların yenilenmesiyle
+    // sağlanır, havuzun şişmesiyle değil).
+    _seedBlocks(10);
     host.playSound('start');
   }
 
   void _seedBlocks(int n) {
     while (blocks.length < n) {
-      final sz = 1 + _rnd.nextInt(math.min(5, ballSize + 2));
-      blocks.add(RollBlock(
-        40 + _rnd.nextDouble() * (arenaW - 80),
-        h * 0.35 + _rnd.nextDouble() * h * 0.45,
-        sz,
-        _def.theme.hues[_rnd.nextInt(_def.theme.hues.length)],
-      ));
+      blocks.add(_newBlock(_spawnX()));
     }
+    // Bölge garantisi HER karede çalışır ve YALNIZ topun hücresine yem
+    // koyar: (a) oyuncu asla kilitlenmez, (b) her boşluğa yem konması
+    // oyunu "yem gelene yol aç" yapıyordu (pasif oyuncu da kazanıyordu).
+    _ensureFoodInRegions();
+  }
+
+  /// PB-049 oynanabilirlik: yeni blok kameranın çevresindeki geniş bir
+  /// pencerede doğar (± 0.5 ekran), böylece oyuncu erişebileceği yem bulur
+  /// ama alan ÇOK YOĞUN olmaz (yoğun alanda top bloklara sıkışır).
+  double _spawnX() {
+    // Yem ARENA'nın her yerinde doğar (kameranın çevresinde değil): yemi
+    // aramak oyunun kendisi. Kamera çevresinde doğsaydı yem oyuncuya
+    // "gelirdi" ve rastgele oyuncu da hedefe ulaşırdı.
+    final lo = 24.0;
+    final hi = arenaW - 8.0;
+    final x = lo + _rnd.nextDouble() * (hi - lo);
+    // topun üstünde doğma (anında çarpışma)
+    if ((x - this.x).abs() < ballR + 50) {
+      return (x + (x < this.x ? -1 : 1) * 90).clamp(24.0, arenaW - 8.0);
+    }
+    return x;
+  }
+
+  /// Yeni blok: zemin şeridine oturur. Boyut dağılımı hedefin yarısını
+  /// "yem" (boy ≤ top boyu) yapar; kalanı kaya (ölümcül duvar).
+  ///
+  /// KAYA ARALIĞI: iki kaya çok yakın doğarsa aralarına sığmayacak dar bir
+  /// cehennem boşluğu kalır ve oyuncu orada sıkışıp hedefe ulaşamaz. Bu
+  /// yüzden yeni kaya, en yakın kayadan 70 px uzakta değilse yeme çevrilir.
+  RollBlock _newBlock(double x, {bool forceEdible = false}) {
+    final maxSize = math.min(5, ballSize + 2);
+    var sz = 1 + _rnd.nextInt(maxSize);
+    if (!forceEdible && sz > ballSize && _rnd.nextDouble() < 0.55) {
+      sz = 1 + _rnd.nextInt(math.max(1, ballSize));
+    }
+    if (sz > ballSize) {
+      final br0 = 8.0 + sz * 5.5 * scale;
+      final tooClose = blocks.any((b) =>
+          b.size > ballSize &&
+          (b.x - x).abs() < br0 + 8.0 + b.size * 5.5 * scale + 70);
+      if (tooClose) sz = 1 + _rnd.nextInt(math.max(1, ballSize));
+    }
+    final br = 8.0 + sz * 5.5 * scale;
+    // zemin hattına otur (küpün alt kenarı zemine değsin)
+    final lane = y + ballR * 1.1 - br * 0.45;
+    final jitter = (_rnd.nextDouble() - 0.5) * (br + ballR) * 0.2;
+    // topun tam üstünde doğma: pasif oyuncu bile yem yemesin
+    var px = x;
+    if ((px - this.x).abs() < br + ballR * 0.85 + 6) {
+      px = (px + (px < this.x ? -1 : 1) * (br + ballR + 14))
+          .clamp(12.0, arenaW - 12.0);
+    }
+    return RollBlock(
+      px,
+      lane + jitter,
+      sz,
+      _def.theme.hues[_rnd.nextInt(_def.theme.hues.length)],
+    );
+  }
+
+  /// BÖLGE GARANTİSİ: kaya çarpışma yarıçapı hesaba katılarak, iki kaya
+  /// arasındaki ULAŞILABİLİR boşlukta yem kalmazsa ortaya yem doğar.
+  /// Aksi hâlde oyuncu iki duvar arasında sıkışır, büyüyemez ve hedefe asla
+  /// ulaşamaz (Katamari'nin "büyüyerek duvarı ez" döngüsü bozulur).
+  void _ensureFoodInRegions() {
+    final deadly = <RollBlock>[];
+    for (final b in blocks) {
+      if (b.size > ballSize) deadly.add(b);
+    }
+    deadly.sort((a, b) => a.x.compareTo(b.x));
+    final pad = cellPad;
+    var lo = 0.0, hi = arenaW;
+    for (final d in deadly) {
+      final r = blockRadius(d.size) + pad;
+      if (d.x < x) {
+        if (d.x + r > lo) lo = d.x + r;
+      } else if (d.x - r < hi) {
+        hi = d.x - r;
+      }
+    }
+    if (hi - lo < 14) return;
+    final has = blocks.any((b) =>
+        b.size <= ballSize && b.x > lo + 4 && b.x < hi - 4);
+    // Yem akıtma hızı sınırlıdır: boş hücreye yem eklemek en fazla 2.4 sn'de
+    // bir olur. Böylece oyuncu bir hücrede "ekim" yaparak hedefe ulaşamaz;
+    // yemi aramak zorundadır.
+    if (has || time - _lastFoodT < 3.2) return;
+    _lastFoodT = time;
+    blocks.add(_newBlock((lo + hi) / 2, forceEdible: true));
   }
 
   /// Dokun: sol yarı → sola yuvarlan, sağ yarı → sağa.
@@ -145,8 +261,12 @@ class KatamariRollGame implements MiniGame {
       b.wob += dt * 3;
       final br = 8.0 + b.size * 5.5 * scale;
       final d = math.sqrt((b.x - x) * (b.x - x) + (b.y - y) * (b.y - y));
-      if (d < br + ballR) {
+      // Cömertlik: topun çarpışma yarıçapı görselinden %15 küçük (oyuncu
+      // "değdi" dediğinde gerçekten değmiş olur).
+      if (d < br + ballR * 0.85) {
         if (b.size <= ballSize) {
+          // Yalnız HIZLI yuvarlanırken toplanır (yavaş top yemi ezer geçer)
+          if (!isRolling) continue;
           // YUT
           blocks.removeAt(i);
           _eaten++;
@@ -161,14 +281,26 @@ class KatamariRollGame implements MiniGame {
             _win();
             return;
           }
+        } else if (isRolling) {
+          // PB-049: hızlı yuvarlanan top KAYAYI EZER (katamari düşüşü) —
+          // yavaş top dokunursa kalkan gider. Tek kural: "yuvarlan".
+          blocks.removeAt(i);
+          pops.add(RollPop(b.x, b.y, 'EZDİ!'));
+          _host?.playSound('perfect', combo: _combo);
+          _host?.haptic(9);
         } else if (invuln <= 0) {
+          // yavaş top kayaya dokundu: kalkan gider, kaya parçalanır
+          blocks.removeAt(i);
+          pops.add(RollPop(b.x, b.y, 'PARÇA!'));
+          final push = (x < b.x ? -1.0 : 1.0) * (br + ballR * 0.85 + 2);
+          x = (x + push).clamp(ballR, arenaW - ballR);
           _hit();
           return;
         }
       }
     }
     // nüfus: yenen blokların yerine yenileri doğar (akış sürer)
-    _seedBlocks(math.max(4, _def.target + 6));
+    _seedBlocks(10);
 
     for (var i = pops.length - 1; i >= 0; i--) {
       pops[i].life += dt;

@@ -368,46 +368,83 @@ class PlayScreenState extends State<PlayScreen>
           }
           return Stack(
             children: [
-              GestureDetector(
+              // PB-049: basılı tut türleri (LAUNCH şarj, ZAMAN KIRICI yön)
+              // HAM işaretçi dinleyicisiyle beslenir. GestureDetector'ın tap
+              // tanıyıcısı `onTapDown`'ı yalnız arena kazanınca (ya da 100 ms
+              // basış eşiği dolunca) verir; hızlı bir sürüklemede pan kazanır
+              // ve `onTapDown` HİÇ gelmezdi → şarj/yön hiç başlamıyordu.
+              // Listener parmağı kare başına, gecikmesiz takip eder.
+              Listener(
                 behavior: HitTestBehavior.opaque,
-                onTapDown: (d) {
+                onPointerDown: (e) {
                   if (_overlayOpen) return;
-                  // juice (PB-016): hit-stop penceresinde dokunuş yok sayılır
-                  if (_game is InputGate && !(_game as InputGate).acceptsInput) return;
-                  // PB-025: basılı tut = şarj (LAUNCH); diğer türler tek dokunuş
+                  if (_game is InputGate && !(_game as InputGate).acceptsInput) {
+                    return;
+                  }
                   if (_game is HoldGame) {
-                    (_game as HoldGame).onHoldStart(d.localPosition);
-                  } else {
-                    _game.onTap(d.localPosition);
+                    (_game as HoldGame).onHoldStart(e.localPosition);
                   }
                 },
-                onTapUp: (d) {
-                  if (_game is HoldGame) (_game as HoldGame).onRelease(d.localPosition);
+                onPointerMove: (e) {
+                  if (_game is HoldGame) {
+                    (_game as HoldGame).onHoldMove(e.localPosition);
+                  }
                 },
-                onTapCancel: () {
+                onPointerUp: (e) {
+                  if (_game is HoldGame) {
+                    (_game as HoldGame).onRelease(e.localPosition);
+                  }
+                },
+                onPointerCancel: (e) {
                   if (_game is HoldGame) (_game as HoldGame).onHoldCancel();
                 },
-                // PB-048: sürükleme girdisi (DragGame türleri). Parmak slop
-                // eşiğini aşmadan kalkarsa dokunuş yine `onTap` olarak işler.
-                onPanStart: (d) {
-                  if (_overlayOpen) return;
-                  if (_game is DragGame) (_game as DragGame).onDragStart(d.localPosition);
-                },
-                onPanUpdate: (d) {
-                  if (_game is DragGame) (_game as DragGame).onDragMove(d.localPosition);
-                },
-                onPanEnd: (_) {
-                  if (_game is DragGame) (_game as DragGame).onDragEnd();
-                },
-                onPanCancel: () {
-                  if (_game is DragGame) (_game as DragGame).onDragEnd();
-                },
-                child: RepaintBoundary(
-                  // PB-033: oyun sahnesi kendi katmanında — HUD/overlay
-                  // yeniden kurulumları sahnenin tam yeniden boyanmasını tetiklemez
-                  child: CustomPaint(
-                    painter: _MiniGamePainter(_game, repaint: _sceneRepaint),
-                    size: Size.infinite,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) {
+                    if (_overlayOpen) return;
+                    // juice (PB-016): hit-stop penceresinde dokunuş yok sayılır
+                    if (_game is InputGate &&
+                        !(_game as InputGate).acceptsInput) {
+                      return;
+                    }
+                    // PB-025: basılı tut = şarj (LAUNCH); diğer türler tek dokunuş
+                    if (_game is! HoldGame) {
+                      _game.onTap(d.localPosition);
+                    }
+                  },
+                  onTapUp: (d) {
+                    if (_game is HoldGame) (_game as HoldGame).onRelease(d.localPosition);
+                  },
+                  onTapCancel: () {
+                    if (_game is HoldGame) (_game as HoldGame).onHoldCancel();
+                  },
+                  // PB-048: sürükleme girdisi (DragGame türleri). Parmak slop
+                  // eşiğini aşmadan kalkarsa dokunuş yine `onTap` olarak işler.
+                  onPanStart: (d) {
+                    if (_overlayOpen) return;
+                    if (_game is DragGame) (_game as DragGame).onDragStart(d.localPosition);
+                  },
+                  onPanUpdate: (d) {
+                    if (_game is DragGame) {
+                      (_game as DragGame).onDragMove(d.localPosition);
+                    } else if (_game is HoldGame) {
+                      // PB-049: basılı tut + sürükleme (ZAMAN KIRICI yönlenir)
+                      (_game as HoldGame).onHoldMove(d.localPosition);
+                    }
+                  },
+                  onPanEnd: (_) {
+                    if (_game is DragGame) (_game as DragGame).onDragEnd();
+                  },
+                  onPanCancel: () {
+                    if (_game is DragGame) (_game as DragGame).onDragEnd();
+                  },
+                  child: RepaintBoundary(
+                    // PB-033: oyun sahnesi kendi katmanında — HUD/overlay
+                    // yeniden kurulumları sahnenin tam yeniden boyanmasını tetiklemez
+                    child: CustomPaint(
+                      painter: _MiniGamePainter(_game, repaint: _sceneRepaint),
+                      size: Size.infinite,
+                    ),
                   ),
                 ),
               ),

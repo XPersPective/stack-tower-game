@@ -77,6 +77,14 @@ abstract class HoldGame {
 
   /// Dokunuş iptal edildi (kaydırma/geri tuşu): atış yapılmaz, şarj sıfırlanır.
   void onHoldCancel();
+
+  /// PB-049: parmak basılıyken SÜRÜKLENME (hedefi günceller).
+  ///
+  /// Varsayılan gövdesi boş — mevcut türler (LAUNCH, LAZER) bozulmaz; yalnız
+  /// "basılı tut + yönlen" kuralı olan türler (ZAMAN KIRICI) override eder.
+  /// Bu olmadan bas-tut oyunlarında gemi/kule hedefi parmak bırakılana dek
+  /// donuyordu: oyuncu tek noktaya basıp bırakmak zorunda kalıyordu.
+  void onHoldMove(Offset local) {}
 }
 
 /// PB-048: sürekli dokunuş (sürükleme) girdisi. Uygulayan tür parmağın izlediği

@@ -19,6 +19,9 @@ import '../mini_game.dart';
 class Shard {
   double x, y, vx, r;
   int hue;
+
+  /// PB-049: mermi geminin hizasını geçti mi? (kaçırma puanı bir kez sayılır)
+  bool passed = false;
   Shard(this.x, this.y, this.vx, this.r, this.hue);
 }
 
@@ -52,7 +55,10 @@ class TimeFreezeGame implements MiniGame, HoldGame {
   bool _over = false;
   bool _reached = false;
   double time = 0, flash = 0, shake = 0;
-  final math.Random _rnd = math.Random();
+  /// PB-049: oyun RNG'si BÖLÜME GÖRE TOHUMLANIR → aynı bölüm her zaman
+  /// aynı düzeni üretir. Bölümler tekrarlanabilir ve ölçülebilir olur
+  /// (kalite kapıları tekrarlanabilir ölçüm yapar).
+  math.Random _rnd = math.Random();
 
   @override
   int get score => _score;
@@ -78,6 +84,7 @@ class TimeFreezeGame implements MiniGame, HoldGame {
       {required MiniGameHost host, int shields = 1, int hue = 200}) {
     _def = def;
     _host = host;
+    _rnd = math.Random(def.i * 7919 + 104729);
     _score = 0;
     _perfects = 0;
     _combo = 0;
@@ -113,6 +120,19 @@ class TimeFreezeGame implements MiniGame, HoldGame {
   @override
   void onRelease(Offset local) {
     holding = false;
+  }
+
+  /// PB-049: basılı tutarken parmak yönlendirir (gemi hedefe sürükler).
+  /// Önceden hedef yalnız `onHoldStart` ile bir kez sabitleniyordu: oyuncu
+  /// "basılı tut + sürükle" ile gemiyi yönlendiremiyordu.
+  @override
+  void onHoldMove(Offset local) {
+    if (_over) return;
+    if (!holding) {
+      onHoldStart(local);
+      return;
+    }
+    targetX = local.dx.clamp(shipR, w - shipR);
   }
 
   @override
@@ -167,30 +187,52 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     // mermi doğumu
     spawnT -= dt;
     if (spawnT <= 0) {
-      spawnT = math.max(0.45, 1.0 - _def.speed * 0.12);
+      spawnT = math.max(0.68, 1.2 - _def.speed * 0.09);
       _spawnShard();
     }
 
-    // mermiler — zaman ölçeğiyle
+    // mermiler — zaman ölçeğiyle. Yatay ve dikey AYNI ölçekle hareket
+    // eder (PB-049): böylece dondurma bir "yavaş hareket" olur, merminin
+    // geminin hizasından geçeceği x KONUMU değişmez — oyuncu tepki verebilir.
     for (var i = shards.length - 1; i >= 0; i--) {
       final s = shards[i];
-      s.x += s.vx * dt * _timeScale * 2.2;
-      s.y += _shipRise * worldDt; // dünya ile akar
-      if (s.x < -40 || s.x > w + 40 || s.y > h + 40) {
-        shards.removeAt(i);
-        // PB-048 denge: skor = ATLATILAN mermi. Mermiler gemiye nişanlı
-        // doğar; dokunmadan oynayan gemi vurulur, ilerleyemez.
-        _score++;
+      s.x += s.vx * dt * _timeScale;
+      s.y += _shipRise * dt * _timeScale;
+      // PB-049: puan mermi geminin hizasını GEÇTİĞİ anda sayılır (sahneden
+      // çıkmasını beklemeden). Böylece hedef = "kaç kez atlattın" net bir
+      // sayaç; ekrandan çıkma beklenmez.
+      if (!s.passed && s.y > shipY + s.r + shipR * 0.7) {
+        s.passed = true;
+        // Puan yalnız GERÇEKTEN kaçınılan mermi için: geminin geçiş
+        // noktasından uzakta olması gerekir (şansına yaslanan bir gemi
+        // puan kazanamaz → "beceri" ölçütü korunur).
+        final xc = s.x + (shipY - s.y) * s.vx / _shipRise;
+        if ((shipX - xc).abs() > s.r + shipR * 0.7 + 12) {
+          _score++;
+        }
         if (_def.target > 0 && _score >= _def.target) {
           _win();
           return;
         }
+      }
+      if (s.x < -40 || s.x > w + 40 || s.y > h + 40) {
+        shards.removeAt(i);
+        // mermi sahneden çıktı: gemiye ulaşmadan ayrıldı → kaçırma sayılır
+        if (!s.passed) {
+          s.passed = true;
+          _score++;
+          if (_def.target > 0 && _score >= _def.target) {
+            _win();
+            return;
+          }
+        }
         continue;
       }
-      // çarpışma
+      // çarpışma — cömertlik: geminin yarıçapı görselinden %30 küçük
+      // (oyuncu "değdi" dediğinde gerçekten değmiş olur)
       final d = math.sqrt((s.x - shipX) * (s.x - shipX) +
           (s.y - shipY) * (s.y - shipY));
-      if (d < s.r + shipR && invuln <= 0) {
+      if (d < s.r + shipR * 0.65 && invuln <= 0) {
         _hit();
         return;
       }
@@ -210,14 +252,19 @@ class TimeFreezeGame implements MiniGame, HoldGame {
   /// Gemiye nişanlı mermi: gemi hizasına vardığında dünya akışıyla alçalacağı
   /// kadar yukarıdan doğar (± küçük saçılım) — oyuncu ya yana süzülür ya zamanı
   /// dondurur.
+  ///
+  /// PB-049 denge: yatay hız ölçeklendirmesiz uygulanıyordu (×2.2) ve
+  /// mermi 380 px/s ile geliyordu. Tehdit bandı (geminin ±29 px çevresi)
+  /// boyunca mermi ekranın yarısını süpürüyordu — kaçacak yer kalmıyordu.
+  /// Artık yatay hız ~160 px/s: tehdit bandı ~60 px, tepki süresi ~1.4 sn.
   void _spawnShard() {
     final fromLeft = _rnd.nextBool();
-    final r = (7 + _rnd.nextDouble() * 8) * scale;
+    final r = (6 + _rnd.nextDouble() * 6) * scale;
     final vx = (fromLeft ? 1 : -1) *
-        (110 + _rnd.nextDouble() * 120 + _def.speed * 30) *
+        (68 + _rnd.nextDouble() * 30 + _def.speed * 12) *
         scale;
     final startX = fromLeft ? -30.0 : w + 30;
-    final tCross = (shipX - startX).abs() / (vx.abs() * 2.2);
+    final tCross = (shipX - startX).abs() / vx.abs();
     final aimY =
         shipY - _shipRise * tCross + (_rnd.nextDouble() - 0.5) * shipR * 2.4;
     shards.add(Shard(

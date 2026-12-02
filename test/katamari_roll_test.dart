@@ -48,17 +48,48 @@ void main() {
     expect(g.facing, 1);
   });
 
+  /// PB-049: yem yalnız HIZLI yuvarlanırken toplanır → testte topu
+  /// "yuvarlanır" duruma getir.
+  void spin(KatamariRollGame g) =>
+      g.vx = KatamariRollGame.kRollGate * g.scale + 20;
+
   test('yutma: küçük blok → skor + büyüme', () {
     final host = FakeRollHost();
     final g = makeGame(host);
     g.blocks.clear();
     g.blocks.add(RollBlock(g.x, g.y, 1, 200)); // top boyut 1 → yenebilir
     final r0 = g.ballR;
+    spin(g);
     g.tick(1 / 60);
     expect(g.eatenForTest, 1);
     expect(g.score, 1);
     expect(g.ballR, greaterThan(r0), reason: 'büyüdü');
     expect(host.sounds, contains('coin'));
+  });
+
+  test('yavaş top yemi EZER GEÇER (yuvarlanma şartı)', () {
+    final host = FakeRollHost();
+    final g = makeGame(host);
+    g.blocks.clear();
+    g.blocks.add(RollBlock(g.x, g.y, 1, 200));
+    g.vx = 0; // yavaş
+    g.tick(1 / 60);
+    expect(g.eatenForTest, 0, reason: 'yavaş top yem toplamaz');
+    expect(g.score, 0);
+  });
+
+  test('hızlı top kayayı EZER (kalkan gitmez)', () {
+    final host = FakeRollHost();
+    final g = makeGame(host);
+    g.invuln = 0;
+    g.blocks.clear();
+    g.blocks.add(RollBlock(g.x, g.y, 5, 200)); // top 1 → ölümcül boy
+    spin(g);
+    g.tick(1 / 60);
+    expect(g.shieldsLeft, 1, reason: 'hızlı top kaya ezdi → kalkan gitmez');
+    expect(g.isOver, isFalse);
+    expect(g.blocks.where((b) => b.size == 5), isEmpty,
+        reason: 'kaya parçalandı');
   });
 
   test('ezme bonusu: boyundan çok küçük blok +2', () {
@@ -68,6 +99,7 @@ void main() {
     for (var i = 0; i < 4; i++) {
       g.blocks.clear();
       g.blocks.add(RollBlock(g.x, g.y, 1, 200));
+      spin(g);
       g.tick(1 / 60);
     }
     expect(g.ballSize, 2);
@@ -75,6 +107,7 @@ void main() {
     g.blocks.clear();
     g.blocks.add(RollBlock(g.x, g.y, 1, 200));
     final s0 = g.score;
+    spin(g);
     g.tick(1 / 60);
     expect(g.score - s0, 2);
   });
@@ -105,6 +138,7 @@ void main() {
     for (var i = 0; i < 3 && !g.isOver; i++) {
       g.blocks.clear();
       g.blocks.add(RollBlock(g.x, g.y, 1, 200));
+      spin(g);
       g.tick(1 / 60);
     }
     expect(g.isOver, isTrue);

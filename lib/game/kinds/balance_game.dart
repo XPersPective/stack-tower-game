@@ -35,7 +35,10 @@ class BalanceGame implements MiniGame {
   double _weightT = 0; // ağırlık bloğu görünürlüğü
   int _perfects = 0; // merkez bandında geçirilen yarım-saniyeler
   int nudges = 0;
-  final math.Random _rnd = math.Random();
+  /// PB-049: oyun RNG'si BÖLÜME GÖRE TOHUMLANIR → aynı bölüm her zaman
+  /// aynı rüzgârı eser. Denge bir şans oyunu değil, ölçülebilir bir kuvvet
+  /// oyunudur (beceri kapısı tekrarlanabilir).
+  math.Random _rnd = math.Random();
 
   int _combo = 0, _shields = 1;
   bool _over = false, _reached = false;
@@ -81,6 +84,7 @@ class BalanceGame implements MiniGame {
   void start(LevelDef def, {required MiniGameHost host, int shields = 1, int hue = 200}) {
     _def = def;
     _host = host;
+    _rnd = math.Random(def.i * 7919 + 104729);
     // PB-048 denge: oyun dengesiz başlar — oyuncu ilk saniyelerde müdahale
     // etmezse devrilir (dokunmadan kazanım kapatıldı).
     final side = _rnd.nextBool() ? 1.0 : -1.0;
@@ -128,9 +132,12 @@ class BalanceGame implements MiniGame {
     _cd = math.max(0, _cd - dt);
     flash = math.max(0, flash - dt * 3);
     _weightT = math.max(0, _weightT - dt);
-    // sürükleme: rastgele esneyer, zamanla hızlanır (bölüm hızıyla)
-    if (_rnd.nextDouble() < 0.02 + time * 0.0012) {
-      drift += (_rnd.nextDouble() - 0.5) * 0.5 * (0.8 + _def.speed * 0.3);
+    // sürükleme: rastgele esneyer, zamanla hızlanır (bölüm hızıyla).
+    // PB-050 denge: esneme bölüm hızıyla doğrusal ve sert büyüyordu — son
+    // bölümde saniyede ~3,5 kez ±0,4 rad/s (dokunuş 0,22 s'de bir 0,14
+    // düzeltir): becerili oyuncu bile %50 deviriyordu. Büyüme yumuşatıldı.
+    if (_rnd.nextDouble() < 0.02 + time * 0.0007) {
+      drift += (_rnd.nextDouble() - 0.5) * 0.4 * (0.8 + _def.speed * 0.16);
     }
     // devrilme ivmesi: eğildikçe daha hızlı devrilir (ters sarkaç)
     drift += tilt * 0.35 * dt;

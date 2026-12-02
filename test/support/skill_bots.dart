@@ -9,6 +9,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' show Color, Offset, Rect;
+import 'package:stack_tower_game/game/kinds/balance_game.dart';
 import 'package:stack_tower_game/game/kinds/catcher_game.dart';
 import 'package:stack_tower_game/game/kinds/chain_game.dart';
 import 'package:stack_tower_game/game/kinds/color_gate_game.dart';
@@ -17,15 +18,20 @@ import 'package:stack_tower_game/game/kinds/defend_game.dart';
 import 'package:stack_tower_game/game/kinds/echo_game.dart';
 import 'package:stack_tower_game/game/kinds/encircle_game.dart';
 import 'package:stack_tower_game/game/kinds/flow_link_game.dart';
+import 'package:stack_tower_game/game/kinds/katamari_roll_game.dart';
 import 'package:stack_tower_game/game/kinds/launch_game.dart';
 import 'package:stack_tower_game/game/kinds/light_beam_game.dart';
 import 'package:stack_tower_game/game/kinds/merge_game.dart';
 import 'package:stack_tower_game/game/kinds/mirror_twins_game.dart';
+import 'package:stack_tower_game/game/kinds/neon_clean_game.dart';
 import 'package:stack_tower_game/game/kinds/path_game.dart';
+import 'package:stack_tower_game/game/kinds/pin_route_game.dart';
 import 'package:stack_tower_game/game/kinds/rot_fit_game.dart';
 import 'package:stack_tower_game/game/kinds/rhythm_game.dart';
 import 'package:stack_tower_game/game/kinds/sort_game.dart';
 import 'package:stack_tower_game/game/kinds/stack_game.dart';
+import 'package:stack_tower_game/game/kinds/time_freeze_game.dart';
+import 'package:stack_tower_game/game/kinds/untangle_game.dart';
 import 'package:stack_tower_game/game/kinds/wrecking_crew_game.dart';
 import 'package:stack_tower_game/game/kinds/ring_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
@@ -54,6 +60,12 @@ const List<GameKind> kSkillBotKinds = [
   GameKind.lightBeam,
   GameKind.echo,
   GameKind.flowLink,
+  GameKind.pinRoute,
+  GameKind.untangle,
+  GameKind.balance,
+  GameKind.neonClean,
+  GameKind.timeFreeze,
+  GameKind.katamariRoll,
 ];
 
 /// Konum önemsiz türlerde dokunma noktası (ekran ortası).
@@ -83,7 +95,12 @@ SkillBot? skillBotFor(GameKind kind, {int level = 0}) => switch (kind) {
       GameKind.lightBeam => _beamBot,
       GameKind.echo => _echoBot,
       GameKind.flowLink => _flowBot,
-      _ => null,
+      GameKind.pinRoute => _pinBot(),
+      GameKind.untangle => _untangleBot(),
+      GameKind.balance => _balanceBot,
+      GameKind.neonClean => _neonCleanBot(),
+      GameKind.timeFreeze => _timeFreezeBot(),
+      GameKind.katamariRoll => _katamariBot(),
     };
 
 /// BİRLEŞTİR: değerce eşit iki karoyu GERÇEK hücre koordinatına dokunarak
@@ -402,6 +419,134 @@ void _defendBot(MiniGame g0, int tick) {
       return;
     }
   }
+}
+
+/// DENGE: ters sarkaç — eğim ile eğilme hızının ağırlıklı toplamı hangi
+/// tarafa deviriyorsa o tarafın tersine dokunur (sol dokunuş sola, sağ sağa
+/// yatırır). [kd]: hızın ağırlığı, [thr]: ölü bölge (parametre taramasıyla
+/// bulunmuş en iyi ayar: ilk ve son bölümde 20/20).
+SkillBot _balanceControl({double kd = 0.6, double thr = 0.0}) {
+  return (MiniGame g0, int tick) {
+    final g = g0 as BalanceGame;
+    if (g.isOver) return;
+    final u = g.tilt + g.drift * kd;
+    if (u > thr) {
+      g.onTap(Offset(g.w * 0.25, g.h * 0.5));
+    } else if (u < -thr) {
+      g.onTap(Offset(g.w * 0.75, g.h * 0.5));
+    }
+  };
+}
+
+void _balanceBot(MiniGame g0, int tick) =>
+    _balanceControl()(g0, tick);
+
+/// DÜĞÜM ÇÖZ: grafin çözümü düğümlerin indeks sırasıyla konveks çokgen
+/// köşelerine konmasıdır (üretim böyle örüyor). Yanlış yerdeki düğümü seçip
+/// bir sonraki adımda hedef köşeye GERÇEK koordinatla taşır. Hedefinde başka
+/// düğüm olanlar en sona bırakılır (yoksa seçim iki düğüm arasında döner);
+/// döngü kalırsa düğümlerden biri geçici park yerine taşınır.
+SkillBot _untangleBot() {
+  int? goingToPark; // parka taşınmak üzere seçilen düğüm
+  int? parked; // park yerinde bekleyen düğüm (hedefi boşalınca taşınır)
+  return (MiniGame g0, int tick) {
+    final g = g0 as UntangleGame;
+    if (g.isOver || tick % 4 != 0) return;
+    final n = g.nodes.length;
+    final cx = g.boardX + g.boardW / 2, cy = g.boardY + g.boardH / 2;
+    final r = math.min(g.boardW, g.boardH) / 2 * 0.7;
+    Offset target(int i) => Offset(cx + math.cos(2 * math.pi * i / n) * r,
+        cy + math.sin(2 * math.pi * i / n) * r);
+    Offset at(KnotNode node) => Offset(node.x, node.y);
+    // "yerinde" eşiği oyunun dokunma yarıçapının ÜSTÜNDE: aksi hâlde hedefine
+    // 30 px'ten yakın duran düğüm kendine dokunur, oyun seçimi bırakır.
+    final reach = 36 * g.scale;
+    bool settled(KnotNode node) => (at(node) - target(node.id)).distance <= 35 * g.scale;
+    bool targetFree(KnotNode node) =>
+        !g.nodes.any((o) => o != node && (at(o) - target(node.id)).distance < reach);
+    final parkPos = Offset(g.boardX + 24 * g.scale, g.boardY + 24 * g.scale);
+
+    final sel = g.selected;
+    if (sel != null) {
+      g.onTap(goingToPark == sel ? parkPos : target(sel));
+      if (goingToPark == sel) parked = sel;
+      goingToPark = null;
+      return;
+    }
+    // önce hedefi boş olan yanlış yerdeki düğümler (park'taki dahil)
+    for (final node in g.nodes) {
+      if (!settled(node) && targetFree(node)) {
+        g.onTap(at(node));
+        if (parked == node.id) parked = null;
+        return;
+      }
+    }
+    // kalan yanlış yerdeki düğümlerin hedefleri dolu (A→B→A döngüsü olabilir):
+    // en sapanı park üzerinden yoluna sok; park doluysa bekle
+    KnotNode? worst;
+    var worstD = -1.0;
+    for (final node in g.nodes) {
+      final d = (at(node) - target(node.id)).distance;
+      if (!settled(node) && node.id != parked && d > worstD) {
+        worstD = d;
+        worst = node;
+      }
+    }
+    // herkes "yerinde" ama kesişme kaldı: en sapanı park üzerinden tam yerine
+    if (worst == null && g.crossings > 0 && parked == null) {
+      for (final node in g.nodes) {
+        final d = (at(node) - target(node.id)).distance;
+        if (d > worstD) {
+          worstD = d;
+          worst = node;
+        }
+      }
+    }
+    final w = worst;
+    if (w == null || parked != null) return;
+    goingToPark = w.id;
+    g.onTap(at(w));
+  };
+}
+
+/// PİN SIRRI: cep boşalınca sıradaki pimi çeker; yoldaki her top için
+/// J2 kavşağını (huni/çukur çıkışı) varışından önce istenen yöne çevirir:
+/// karanlık → çukur, altın → huni. J1 yönü serbest (her iki J2'nin de iki
+/// çıkışı var), karar anları 0,55 s arayla ayrıktır.
+SkillBot _pinBot() {
+  var freeAt = 0.0;
+  return (MiniGame g0, int tick) {
+    final g = g0 as PinRouteGame;
+    if (g.isOver || tick % 2 != 0) return;
+    // kavşaklar: J2'ye en yakın (henüz varmamış) topun isteğini uygula
+    for (final j in g.j2s) {
+      Ball? want;
+      var bestP = -1.0;
+      for (final b in g.balls) {
+        if (b.progress < 1 || b.progress >= 2) continue;
+        if (b.path.length < 3) continue;
+        if ((b.path[2] - j.pos).distance > 0.5) continue;
+        if (b.progress > bestP) {
+          bestP = b.progress;
+          want = b;
+        }
+      }
+      final b = want;
+      if (b == null) continue;
+      // J2 (id 200: sola → huni; id 201: sağa → huni) → istenen yön
+      final toFunnel = !b.dark;
+      final needLeft = j.id == 200 ? toFunnel : !toFunnel;
+      if (j.openLeft != needLeft) g.onTap(j.pos);
+    }
+    // yeni cep: yolda top yoksa ve önceki cep tamamen boşaldıysa
+    if (g.balls.isNotEmpty || g.time < freeAt) return;
+    for (final p in g.pins) {
+      if (p.used || p.queue.isEmpty) continue;
+      g.onTap(p.pos);
+      freeAt = g.time + p.queue.length * 0.55 + 2.6;
+      return;
+    }
+  };
 }
 
 /// YANKI: gösterim bitince (waiting) dizinin sıradaki hücresine gerçek
@@ -839,4 +984,328 @@ void _wreckBot(MiniGame g0, int tick) {
     g.onDragMove(Offset.lerp(start, end, k / 4)!);
   }
   g.onDragEnd();
+}
+
+/// KATAMARİ ROLL: büyüyen top. YENEBİLİR küçük blokları toplar; kendinden
+/// büyük "kaya" blokları duvar değil PARÇALANIR (bedeli kalkan) — bu yüzden
+/// oyuncu hiçbir zaman kilitlenmez.
+///
+/// Strateji: en yakın YEMİ hedefler. Yolunda yenebilir olmayan bir kaya
+/// varsa önce kendi hücresindeki yemi yiyerek BÜYÜR (kaya yenebilir olunca
+/// dokunmadan geçilir); hücrede yem yoksa kayayı parçalar (kalkan gider).
+SkillBot _katamariBot() {
+  return (MiniGame g0, int tick) {
+    final g = g0 as KatamariRollGame;
+    if (g.isOver) return;
+
+    double radiusOf(int size) => g.blockRadius(size);
+    final hit = g.hitRadius;
+    final pad = g.cellPad;
+
+    final walls = <RollBlock>[];
+    final foods = <RollBlock>[];
+    for (final b in g.blocks) {
+      (b.size > g.ballSize ? walls : foods).add(b);
+    }
+    walls.sort((a, b) => a.x.compareTo(b.x));
+
+    // topun hücresi (etkin sınırlar)
+    var lo = double.negativeInfinity, hi = double.infinity;
+    for (final wl in walls) {
+      final r = radiusOf(wl.size) + pad;
+      if (wl.x < g.x) {
+        if (wl.x + r > lo) lo = wl.x + r;
+      } else if (wl.x - r < hi) {
+        hi = wl.x - r;
+      }
+    }
+
+    // en yakın yem (tüm arena)
+    RollBlock? nearest;
+    var nd = double.infinity;
+    for (final f in foods) {
+      final d = (f.x - g.x).abs();
+      if (d < nd) {
+        nd = d;
+        nearest = f;
+      }
+    }
+    if (nearest == null) return;
+
+    // hedefe giden yolda yenebilir OLMAYAN kaya var mı?
+    final dirToTarget = nearest.x > g.x ? 1 : -1;
+    RollBlock? blocker;
+    for (final wl in walls) {
+      if (wl.size <= g.ballSize) continue; // yenebilir → engel değil
+      final between = dirToTarget > 0
+          ? (wl.x > g.x && wl.x < nearest.x)
+          : (wl.x < g.x && wl.x > nearest.x);
+      if (!between) continue;
+      if (blocker == null ||
+          (wl.x - g.x).abs() < (blocker.x - g.x).abs()) {
+        blocker = wl;
+      }
+    }
+
+    RollBlock? target = nearest;
+    if (blocker != null) {
+      // önce büyü: kendi hücredeki en yakın yemi ye
+      RollBlock? local;
+      var ld = double.infinity;
+      for (final f in foods) {
+        if (f.x < lo - 2 || f.x > hi + 2) continue;
+        final d = (f.x - g.x).abs();
+        if (d < ld) {
+          ld = d;
+          local = f;
+        }
+      }
+      target = local ?? blocker;
+    }
+
+    final dx = target.x - g.x;
+    if (dx.abs() < 3) return;
+    final dir = dx > 0 ? 1 : -1;
+    final stop = radiusOf(target.size) + hit;
+    // Yem toplamak için top "yuvarlanmalı" (hız eşiği) → hedef hız asla
+    // eşiğin altına inmez; yaklaşırken bile yeterli hız korunur.
+    final gate = KatamariRollGame.kRollGate * g.scale;
+    final want = math.min(418.0 * g.scale,
+        math.max(gate * 1.2, (dx.abs() - stop * 0.4) * 2.2));
+    if (g.vx * dir < want) {
+      g.onTap(Offset(dir < 0 ? g.w * 0.2 : g.w * 0.8, g.h * 0.68));
+    }
+  };
+}
+
+/// NEON TEMİZLİK: elden parça seç → tahtada EN İYİ yeri hesapla → oraya
+/// dokun. "En iyi" = en çok satır/sütun patlatacak yer; eşitlikte alçak
+/// (derinlik) ve komşuluğu yüksek yer tercih edilir (boşluk kapatma).
+SkillBot _neonCleanBot() {
+  return (MiniGame g0, int tick) {
+    final g = g0 as NeonCleanGame;
+    if (g.isOver || tick % 3 != 0) return;
+
+    // bir hamlede kaç satır/sütun dolar?
+    int linesAt(CleanShape shape, int r0, int c0, int hue) {
+      final tmp = List<int?>.from(g.grid);
+      for (final (dr, dc) in shape.cells) {
+        tmp[(r0 + dr) * kCleanGrid + (c0 + dc)] = hue;
+      }
+      var n = 0;
+      for (var r = 0; r < kCleanGrid; r++) {
+        var full = true;
+        for (var c = 0; c < kCleanGrid; c++) {
+          if (tmp[r * kCleanGrid + c] == null) {
+            full = false;
+            break;
+          }
+        }
+        if (full) n++;
+      }
+      for (var c = 0; c < kCleanGrid; c++) {
+        var full = true;
+        for (var r = 0; r < kCleanGrid; r++) {
+          if (tmp[r * kCleanGrid + c] == null) {
+            full = false;
+            break;
+          }
+        }
+        if (full) n++;
+      }
+      return n;
+    }
+
+    bool fits(CleanShape shape, int r0, int c0) {
+      for (final (dr, dc) in shape.cells) {
+        final r = r0 + dr, c = c0 + dc;
+        if (r < 0 || r >= kCleanGrid || c < 0 || c >= kCleanGrid) return false;
+        if (g.grid[r * kCleanGrid + c] != null) return false;
+      }
+      return true;
+    }
+
+    // komşuluk: parçanın çevresindeki dolu hücre sayısı (boşluk kapatma)
+    int adjacency(CleanShape shape, int r0, int c0) {
+      var n = 0;
+      for (final (dr, dc) in shape.cells) {
+        for (final (rr, cc) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+          final r = r0 + dr + rr, c = c0 + dc + cc;
+          if (r < 0 || r >= kCleanGrid || c < 0 || c >= kCleanGrid) continue;
+          if (g.grid[r * kCleanGrid + c] != null) n++;
+        }
+      }
+      return n;
+    }
+
+    /// En iyi (parça indeksi, satır, sütun).
+    ({int idx, int r, int c})? bestMove() {
+      ({int idx, int r, int c})? best;
+      var bestScore = -1e9;
+      for (var i = 0; i < g.hand.length; i++) {
+        final p = g.hand[i];
+        if (p.used) continue;
+        final shape = p.shape;
+        for (var r = 0; r <= kCleanGrid - shape.rows; r++) {
+          for (var c = 0; c <= kCleanGrid - shape.cols; c++) {
+            if (!fits(shape, r, c)) continue;
+            final lines = linesAt(shape, r, c, p.hue);
+            final score = lines * 1000.0 +
+                adjacency(shape, r, c) * 12.0 +
+                shape.cells.length * 4.0 -
+                r * 3.0;
+            if (score > bestScore) {
+              bestScore = score;
+              best = (idx: i, r: r, c: c);
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    final sel = g.selected;
+    if (sel != null) {
+      // seçili parçayı en iyi yere koy
+      final p = g.hand[sel];
+      if (p.used) return;
+      var bestScore = -1e9;
+      var br = 0, bc = 0;
+      for (var r = 0; r <= kCleanGrid - p.shape.rows; r++) {
+        for (var c = 0; c <= kCleanGrid - p.shape.cols; c++) {
+          if (!fits(p.shape, r, c)) continue;
+          final lines = linesAt(p.shape, r, c, p.hue);
+          final score = lines * 1000.0 +
+              adjacency(p.shape, r, c) * 12.0 +
+              p.shape.cells.length * 4.0 -
+              r * 3.0;
+          if (score > bestScore) {
+            bestScore = score;
+            br = r;
+            bc = c;
+          }
+        }
+      }
+      if (bestScore <= -1e8) return; // sığmıyor → dokunma
+      g.onTap(Offset(
+        g.boardX + (bc + p.shape.cols / 2) * g.cs,
+        g.boardY + (br + p.shape.rows / 2) * g.cs,
+      ));
+      return;
+    }
+
+    // seçim yok: en iyi hamleyi yapacak parçayı seç
+    final move = bestMove();
+    if (move == null) return;
+    final cardW = (g.w - 40 * g.scale) / 3;
+    final handTop = g.boardY + kCleanGrid * g.cs + 14 * g.scale;
+    g.onTap(Offset(
+      20 * g.scale + move.idx * cardW + cardW / 2,
+      handTop + 24 * g.scale,
+    ));
+  };
+}
+
+/// ZAMAN KIRICI: basılı tut = zaman donar + gemi parmağa yönelir.
+///
+/// Mermiler geminin hizasından geçer. Kritik değişmez (PB-049): merminin
+/// geminin hizasını geçeceği x = s.x + (shipY - s.y) * vx / 120 — dondurma
+/// hızı ölçeğinden BAĞIMSIZ (yatay ve dikey hareket aynı ölçekte). Yani
+/// "geçiş noktası" sabittir ve bot şu anki durumdan hesaplayabilir.
+///
+/// Tehdit bölgesi: geçiş noktasının çevresindeki koruma bandı. Gemi 320 px/s
+/// ile mermiden (≈120 px/s) hızlı olduğu için bant genişliği dar tutulur:
+/// mermi geldiğinde gemi çoktan yanal kaymış olur.
+///
+/// Bot: bölgeden çıkacak en yakın güvenli x'e gider (basılı tutar → zaman
+/// donar, gemi gerçek zamanda çıkar), bölgeden çıkınca bırakır (zaman aksın →
+/// mermi geçip puan kazandırır).
+SkillBot _timeFreezeBot() {
+  return (MiniGame g0, int tick) {
+    final g = g0 as TimeFreezeGame;
+    if (g.isOver) return;
+
+    const rise = 120.0; // dünya akış hızı (gemi yukarı süzülür)
+    final frozen = g.holding && g.freezeEnergy > 0;
+    final timeScale = frozen ? 0.04 : 1.0;
+
+    // tehdit bölgeleri: (lo, hi, gerçek zamanda kaç saniye sonra)
+    final zones = <({double lo, double hi, double t})>[];
+    for (final s in g.shards) {
+      final r = s.r + g.shipR * 0.7;
+      final dy = g.shipY - s.y;
+      if (dy.abs() < r) {
+        // mermi şu an hizada: bulunduğu x yasak
+        zones.add((lo: s.x - r - 14, hi: s.x + r + 14, t: 0));
+      } else if (dy > 0) {
+        // yukarıdan geliyor: sabit geçiş noktası
+        final xc = s.x + dy * s.vx / rise;
+        final t = (dy - r) / (rise * timeScale); // gerçek saniye
+        if (t > 3.0) continue;
+        zones.add((lo: xc - r - 14, hi: xc + r + 14, t: t));
+      }
+    }
+    if (zones.isEmpty) {
+      if (g.holding) g.onRelease(Offset(g.shipX, g.shipY));
+      return;
+    }
+
+    // En yakın güvenli çıkış: bot yalnız tehlike bölgesinden çıkmaya çalışır
+    // (daima "en rahat" yere kaçmak oyunu dondurup puanı düşürürdü).
+    final candidates = <double>{g.shipX};
+    for (final z in zones) {
+      candidates.add(z.lo - 6);
+      candidates.add(z.hi + 6);
+    }
+    double? best;
+    var bestScore = double.infinity;
+    double? fallback;
+    var fallbackMargin = double.negativeInfinity;
+    for (final c in candidates) {
+      final x = c.clamp(g.shipR + 2, g.w - g.shipR - 2);
+      // en yakın zonun dışına olan mesafe (içerideyse NEGATİF)
+      var margin = double.infinity;
+      for (final o in zones) {
+        double dd;
+        if (x >= o.lo && x <= o.hi) {
+          final dl = x - o.lo, dh = o.hi - x;
+          dd = -(dl < dh ? dl : dh);
+        } else {
+          final dl = (x - o.lo).abs(), dh = (x - o.hi).abs();
+          dd = dl < dh ? dl : dh;
+        }
+        if (dd < margin) margin = dd;
+      }
+      // aciliyet: yaklaşan zon ne kadar yakınsa o kadar baskın
+      var urgency = 0.0;
+      for (final o in zones) {
+        urgency += 1.0 / (o.t + 0.4);
+      }
+      if (margin > 0) {
+        final score = (x - g.shipX).abs() -
+            margin * 1.2 -
+            urgency * 6;
+        if (score < bestScore) {
+          bestScore = score;
+          best = x;
+        }
+      } else if (margin > fallbackMargin) {
+        // güvenli aday yok: en çok açıklık bırakan yere sığın
+        fallbackMargin = margin;
+        fallback = x;
+      }
+    }
+    best ??= fallback ?? g.shipX;
+
+    if ((best - g.shipX).abs() > 3) {
+      // tehlikeden uzaklaş: basılı tut (zaman donar → gemi gerçek zamanda çıkar)
+      if (!g.holding) {
+        g.onHoldStart(Offset(best, g.shipY));
+      } else {
+        g.onHoldMove(Offset(best, g.shipY));
+      }
+    } else if (g.holding) {
+      g.onRelease(Offset(g.shipX, g.shipY));
+    }
+  };
 }

@@ -190,6 +190,11 @@ class LaunchGame implements MiniGame, HoldGame {
     charge = 0;
   }
 
+  /// PB-049: basılı tutarken parmak hareketi. LAUNCH'ta nişan kendiliğinden
+  /// salınır (şarj yavaşlatır); parmak hareketi şarjı bozmaz.
+  @override
+  void onHoldMove(Offset local) {}
+
   void _fire() {
     if (_over) return;
     if (shotsLeft <= 0) return;

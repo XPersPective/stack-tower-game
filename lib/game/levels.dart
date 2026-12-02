@@ -386,7 +386,7 @@ const Map<GameKind, KindSpec> kKindSpecs = {
   GameKind.flowLink: KindSpec(GameKind.flowLink, 'NEON AKIŞ', '≋', 'Uçları seç, komşuya dokuyarak akışı bağla!', 202),
   GameKind.timeFreeze: KindSpec(GameKind.timeFreeze, 'ZAMAN KIRICI', '❄', 'Basılı tut — zaman donsun, gemiyi mermilerden süz!', 195),
   GameKind.rotFit: KindSpec(GameKind.rotFit, 'DÖNDÜR-GEÇ', '◧', 'Sol veya sağa dokun: şekli duvar deliğine uydurup geç!', 205),
-  GameKind.katamariRoll: KindSpec(GameKind.katamariRoll, 'KATAMARİ ROLL', '●', 'Yuvarlan, küçükleri yut, büyü; büyüklere dokunma!', 165),
+  GameKind.katamariRoll: KindSpec(GameKind.katamariRoll, 'KATAMARİ ROLL', '●', 'Hızla yuvarlan! Küçükleri yut, büyü; kayaları ezeceksin.', 165),
   GameKind.colorMix: KindSpec(GameKind.colorMix, 'RENK LABI', '◒', 'Kaynağa dokun, damla ekle; hedef rengi tuttur!', 330),
   GameKind.wreckingCrew: KindSpec(GameKind.wreckingCrew, 'YIKIM EKİBİ', '⚒', 'Geriye çek, bırak — gülle kuleyi baştan aşağı döksün!', 20),
   GameKind.untangle: KindSpec(GameKind.untangle, 'DÜĞÜM ÇÖZ', '⌘', 'Düğüm seç, taşı; kesişme sıfırlanınca çözülür!', 175),
