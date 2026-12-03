@@ -4,17 +4,23 @@
 Stack Tower Game
 
 ## Kısa açıklama (80)
-Tek dokunuşla yükselen neon kule: 150 bölüm, 10 oyun türü, günlük meydan okuma.
+150 bölüm, 25 farklı oyun türü: her bölüm başka bir oyun, günlük meydan okuma.
 
 ## Tam açıklama (4000)
 Stack Tower Game, tek dokunuşla oynanan bir neon kule oyunudur. Blokları tam üst üste
 bırak, kombo yap, kritik vuruşları yakala — ama her bölüm aynı değil.
 
-• 10 farklı oyun türü: kule, yıldız avcısı, halka, fırlat, birleştir, tek çizgi,
-  sırala, denge, savun, ritim.
+• 25 farklı oyun türü — her bölüm kendi mekaniğiyle: kule, yıldız avcısı, halkanı
+  durdur, fırlat, eşitleri katla, çizgiyi gez, renkleri ayır, dengede tut, geleni
+  kes, ritmi tut, renk kapısından geç, bloğu patlat, çevrele, zincirle patlat, topu
+  yönlendir, uçları bağla, zamanı dondur, döndür, yuvarlanıp büyü, rengi karıştır,
+  yık, düğümü çöz, diziyi yankıla, aynayı yönlendir, simetrik yürü.
+• 7 farklı girdi biçimi (tek düğme, seç-koy, hedefli dokunuş, sol-sağ, sürükle,
+  basılı tut, yuvarlan) — her tür kendi refleksini ister.
 • 150 el yapımı bölüm, 10 dünya; her dünyanın kendi atmosferi ve patronu.
 • Canlı neon atmosfer: her dünyanın aurora gökyüzü, ışıklı silüetleri ve
-  gökyüzünde yansıyan yıldız toplamın var.
+  gökyüzünde yansıyan yıldız toplamın var; her oyun türünün ekranı kendi
+  imza katmanıyla (radar, saat, bal peteği, yol şeridi…) ayrılır.
 • Her dokunuşta tepki: mükemmel bırakışlar ışık patlaması, konfeti ve yıldız izi
   bırakır; kombolar katmanlı bir müzik merdiveni açar.
 • Günlük meydan okuma: herkes aynı bölümü oynar, tahtada yarışır.
@@ -27,7 +33,8 @@ bırak, kombo yap, kritik vuruşları yakala — ama her bölüm aynı değil.
 kimliği (sub) ve görünen ad tutulur. Hesabını uygulama içinden silebilirsin.
 
 ## Etiketler
-kule, blok, tek dokunuş, arcade, hyper-casual, neon, günlük, skor tahtası
+kule, blok, arcade, hyper-casual, neon, günlük, skor tahtası, bulmaca, refleks,
+25 farklı oyun, mini oyunlar
 
 ## İçerik derecelendirmesi
 Herkes (şiddet yok, kumar yok).

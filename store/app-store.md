@@ -4,18 +4,18 @@
 Stack Tower Game
 
 ## Alt başlık (30)
-Neon kule — her bölüm ayrı oyun
+150 bölüm, 25 farklı oyun
 
 ## Promosyon metni (170)
-Tek dokunuşla yükselen neon kule. 150 bölüm, 10 farklı oyun türü, günlük meydan okuma
-ve adada yükselen kendi şehrin.
+150 bölüm, 25 farklı oyun türü. Her bölüm kendi mekaniğiyle: radar, saat,
+bal peteği, zincir, ayna. Günlük meydan okuma ve adada yükselen şehrin.
 
 ## Açıklama
 Stack Tower Game, tek dokunuşla oynanan bir neon kule oyunudur. Blokları tam üst üste
-bırak; kombo yap, kritik vuruşları yakala. Ama her bölüm aynı değil: kule, yıldız
-avcısı, halka, fırlat, birleştir, tek çizgi, sırala, denge, savun ve ritim —
-10 farklı oyun türü sırayla gelir, ilk beş bölümde beş farklı deneyim.
+bırak; kombo yap, kritik vuruşları yakala. Ama her bölüm aynı değil: 25 farklı oyun
+türü sırayla gelir, ilk beş bölümde beş farklı deneyim.
 
+• 25 farklı oyun türü, 7 farklı girdi biçimi — hiçbir bölüm diğerinin kopyası değil
 • 150 el yapımı bölüm, 10 dünya, her dünyanın patronu ve atmosferi
 • Canlı neon atmosfer: aurora gökyüzü, ışıklı silüetler, gökyüzünde yansıyan yıldızlar
 • Her dokunuşta tepki: ışık patlaması, konfeti, yıldız izi ve katmanlı kombo müziği
