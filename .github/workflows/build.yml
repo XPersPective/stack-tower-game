@@ -11,6 +11,14 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Aynı dalda yeni bir push, sürmekte olan eski koşuyu iptal eder: aynı anda
+# tek release derlemesi iner. (2026-12-14: art arda push'larla eşzamanlı
+# derlemeler Maven Central'ın "429 Too Many Requests" hız sınırına takıldı,
+# android işi düştü.)
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # PB-050 — KALİTE KAPILARI: ayrı iş, CI'da SIKI denetim.
   #   G1 dokunmadan kazanılmaz · G2 rastgele direnç · G3 beceriyle kazanılır
@@ -85,6 +93,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Gradle bağımlılık önbelleği: Kotlin/AGP artefaktları her koşuda Maven'den
+      # indirilmez — hız sınırına (429) takılmaz, derleme kısalır.
+      - uses: gradle/actions/setup-gradle@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
