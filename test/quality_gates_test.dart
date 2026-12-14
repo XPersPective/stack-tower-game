@@ -54,6 +54,7 @@ void main() {
         test('${_name(kind)} — $tag bölümde dokunmadan ≤ $maxPassive/20', () {
           final t = measure((_) => passiveRun(freshKind(kind, level)));
           // ölçüm günlüğü: kapı sonucu CI günlüğünde okunur (C-025 — yerelde ölçüm yok)
+          // ignore: avoid_print
           print('GATE|G1|$kind|$tag|won=${t.won}/20');
           expectGateMax(t.won, maxPassive,
               label: '$kind G1 (bölüm $level)');
@@ -68,6 +69,7 @@ void main() {
       for (final (tag, level) in endsOf(kind)) {
         test('${_name(kind)} — $tag bölümde rastgele ≤ $maxRandom/20', () {
           final t = measure((s) => randomRun(freshKind(kind, level), s));
+          // ignore: avoid_print
           print('GATE|G2|$kind|$tag|won=${t.won}/20');
           expectGateMax(t.won, maxRandom,
               label: '$kind G2 (bölüm $level)');
@@ -91,6 +93,7 @@ void main() {
             if (r.won) won++;
             scores.write('${r.score} ');
           }
+          // ignore: avoid_print
           print('GATE|G3|$kind|$tag|won=$won/20|hedef=${levelDef(level).target}'
               '|skorlar=$scores');
           expectGateMin(won, minWins,
