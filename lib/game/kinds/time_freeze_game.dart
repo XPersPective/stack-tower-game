@@ -576,86 +576,148 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     }
   }
 
-  /// Kristal duvarlar (PB-052): aynı duvarın bitişik kıymıkları birer neon
-  /// ray taşır (gedik rayı ikiye böler); kıymıklar geldiği yönün tersine
-  /// incelen iz bırakır. Bulanık yalnız raylarda — kare bütçesi korunur.
+  /// Kristal duvarlar (PB-052): bitişik kıymıklar DOLU birer cam bar çizer
+  /// (gedik barı ikiye böler); her sütunda ince bir dilim ayrımı ve elmas
+  /// cephe, üstünde geldiği yönün tersine ince ışık izi. Gedikten yumuşak
+  /// bir ışık sütunu süzülür (L1: güvenli geçit ilk bakışta okunur).
+  /// Bulanık yalnız barların dış parıltısında — kare bütçesi korunur.
   void _drawWalls(Canvas canvas) {
     final byWave = <int, List<Shard>>{};
     for (final s in shards) {
-      if (s.wave >= 0) (byWave[s.wave] ??= <Shard>[]).add(s);
+      (byWave[s.wave] ??= <Shard>[]).add(s);
     }
     for (final part in byWave.values) {
       part.sort((a, b) => a.x.compareTo(b.x));
-      final fade = _fadeOf(part.first.y);
-      if (fade <= 0 || part.length < 2) continue;
+      final lead = part.first;
+      final fade = _fadeOf(lead.y);
+      if (fade <= 0) continue;
+      if (lead.wave < 0) {
+        // serbest kıymık: yalnız iz + elmas cephe
+        for (final s in part) {
+          _drawTrail(canvas, s, fade);
+          _drawDiamond(canvas, s.x, s.y, s.r * 1.6,
+              _hsl(s.hue.toDouble(), 92, 62).withValues(alpha: fade));
+        }
+        continue;
+      }
+      final hue = lead.hue.toDouble();
+      final tint = _hsl(hue, 92, 62);
+      final half = 9 * scale * (0.65 + 0.35 * fade);
+      final y = lead.y;
+      // bitişik parçalar: sıra sonu ya da sütun aralığından geniş boşluk =
+      // gedik → parça biter
+      final runs = <(int, int)>[];
       var start = 0;
       for (var i = 1; i <= part.length; i++) {
-        // sıra sonu ya da sütun aralığından geniş boşluk = gedik → parça biter
-        final brk =
-            i == part.length || part[i].x - part[i - 1].x > _colGap * 1.6;
-        if (!brk) continue;
-        if (i - start >= 2) {
-          final a = part[start], b = part[i - 1];
-          canvas.drawLine(
-            Offset(a.x, a.y),
-            Offset(b.x, b.y),
-            Paint()
-              ..color = _hsl(
-                a.hue.toDouble(),
-                92,
-                62,
-              ).withValues(alpha: .30 * fade)
-              ..strokeWidth = a.r * 2.6
-              ..strokeCap = StrokeCap.round
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-          );
+        if (i == part.length || part[i].x - part[i - 1].x > _colGap * 1.6) {
+          runs.add((start, i - 1));
+          start = i;
         }
-        start = i;
+      }
+      // gedikten süzülen ışık sütunu: güvenli geçit
+      if (runs.length == 2) {
+        final lx = part[runs[0].$2].x + _shardR;
+        final rx = part[runs[1].$1].x - _shardR;
+        final shaft = Rect.fromLTRB(lx, y - 170 * scale, rx, y + 70 * scale);
+        canvas.drawRect(
+          shaft,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white.withValues(alpha: 0),
+                Colors.white.withValues(alpha: .11 * fade),
+                Colors.white.withValues(alpha: 0),
+              ],
+            ).createShader(shaft),
+        );
+      }
+      for (final (a, b) in runs) {
+        final x0 = part[a].x - _shardR, x1 = part[b].x + _shardR;
+        final bar = RRect.fromRectAndRadius(
+          Rect.fromLTRB(x0, y - half, x1, y + half),
+          Radius.circular(half),
+        );
+        // dış parıltı
+        canvas.drawRRect(
+          bar.inflate(3 * scale),
+          Paint()
+            ..color = tint.withValues(alpha: .32 * fade)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+        );
+        // cam gövde: üstte açık, altta koyu
+        canvas.drawRRect(
+          bar,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                _hsl(hue, 95, 78).withValues(alpha: fade),
+                _hsl(hue, 92, 52).withValues(alpha: fade),
+                _hsl(hue, 90, 30).withValues(alpha: fade),
+              ],
+            ).createShader(bar.outerRect),
+        );
+        // üst iç ışık çizgisi — kristal çubuk hissi
+        canvas.drawLine(
+          Offset(x0 + half, y - half * 0.42),
+          Offset(x1 - half, y - half * 0.42),
+          Paint()
+            ..color = Colors.white.withValues(alpha: .75 * fade)
+            ..strokeWidth = 1.4
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawRRect(
+          bar,
+          Paint()
+            ..color = Colors.white.withValues(alpha: .5 * fade)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1,
+        );
+        // kristal dilimleri: sütun ayrımları + elmas cepheler
+        final seam = Paint()
+          ..color = Colors.black.withValues(alpha: .22 * fade)
+          ..strokeWidth = 1;
+        for (var i = a; i <= b; i++) {
+          final s = part[i];
+          canvas.drawLine(Offset(s.x, y - half), Offset(s.x, y + half), seam);
+          _drawDiamond(canvas, s.x, y, _shardR * 0.95,
+              Colors.white.withValues(alpha: .5 * fade));
+        }
+      }
+      // izler: her kıymık geldiği yönün tersine ince ışık bırakır
+      for (final s in part) {
+        _drawTrail(canvas, s, fade);
       }
     }
+  }
 
-    for (final s in shards) {
-      final fade = _fadeOf(s.y);
-      if (fade <= 0) continue;
-      final rr = s.r * (0.65 + 0.35 * fade);
-      final sp = math.sqrt(s.vx * s.vx + _shipRise * _shipRise);
-      final len = rr * 4.5;
-      final tint = _hsl(s.hue.toDouble(), 92, 62);
-      // iz: geldiği yönün tersine incelen çizgi
-      canvas.drawLine(
-        Offset(s.x, s.y),
-        Offset(s.x - s.vx / sp * len, s.y - _shipRise / sp * len),
-        Paint()
-          ..color = tint.withValues(alpha: .32 * fade)
-          ..strokeWidth = rr * 0.5
-          ..strokeCap = StrokeCap.round,
-      );
-      // gövde: yatay kristal kıymık
-      final body = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(s.x, s.y),
-          width: rr * 2.6,
-          height: rr * 1.15,
-        ),
-        Radius.circular(rr * 0.3),
-      );
-      canvas.drawRRect(body, Paint()..color = tint.withValues(alpha: fade));
-      canvas.drawRRect(
-        body,
-        Paint()
-          ..color = Colors.white.withValues(alpha: .85 * fade)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
-      canvas.drawLine(
-        Offset(s.x - rr * 0.6, s.y - rr * 0.22),
-        Offset(s.x + rr * 0.6, s.y - rr * 0.22),
-        Paint()
-          ..color = Colors.white.withValues(alpha: .8 * fade)
-          ..strokeWidth = 1.2
-          ..strokeCap = StrokeCap.round,
-      );
-    }
+  /// Kıymık izi — hareket vektörünün tersine incelen kısa çizgi.
+  void _drawTrail(Canvas canvas, Shard s, double fade) {
+    final sp = math.sqrt(s.vx * s.vx + _shipRise * _shipRise);
+    final len = s.r * 3.6;
+    final top = s.y - 9 * scale;
+    canvas.drawLine(
+      Offset(s.x, top),
+      Offset(s.x - s.vx / sp * len, top - _shipRise / sp * len),
+      Paint()
+        ..color = _hsl(s.hue.toDouble(), 92, 62).withValues(alpha: .30 * fade)
+        ..strokeWidth = 1.3
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  /// Elmas cephe — kristal kıymığın parlayan yüzü.
+  void _drawDiamond(Canvas canvas, double x, double y, double r, Color color) {
+    final p = Path()
+      ..moveTo(x, y - r)
+      ..lineTo(x + r * 0.8, y)
+      ..lineTo(x, y + r)
+      ..lineTo(x - r * 0.8, y)
+      ..close();
+    canvas.drawPath(p, Paint()..color = color);
   }
 }
 
