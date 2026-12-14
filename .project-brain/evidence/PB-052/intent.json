@@ -1,8 +1,8 @@
 {
-  "contract": "1ccde36795be78e5",
-  "epoch": "8c09e2c1e5649519",
+  "contract": "6f2ebaf6c4e49dae",
+  "epoch": "2ea6e9bcf32fc03c",
   "independent": false,
-  "intent": "9229a084bb891d7f",
-  "note": "ZAMAN KIRICI mermi dogusu ve skor kurali degisiyor (duvar + gedik); G1-G3 kapilari ve kare butcesi yeni mekanikle olculur. Tur kimligi (dondur-suzul, bas-tut) korunur.",
+  "intent": "ef94557fa35b96b7",
+  "note": "UI uclemesi tamamlandi (accessibility maddesi eklendi); hedef ve kisitlar uyumlu.",
   "protocol": 1
 }
