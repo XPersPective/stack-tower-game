@@ -3,6 +3,6 @@
   "epoch": "34ddf1d211ad3f61",
   "independent": false,
   "intent": "9b31954a4e83d096",
-  "note": "Antoloji kapanis olcumunde (run 49411875376) tek kalan olcum tutarsizligi: NEON TEMIZLIK zari tohumsuz, bot son bolumde 19-20/20 saliniyor. Kapsam: oyun zari bolume gore tohumlanir, bot delik cezasi ve el saglamasi ile saglamlastirilir, coklu tohum testi eklenir. Tur kimligi (sec-koy, satir+sutun temizle) ve diger turler degismez.",
+  "note": "Olcumler CI run 49418737127 (head 6292627): G3 NEON TEMIZLIK ilk ve son bolumde 20/20; el dizisi tohum testi ve coklu tohum taramasi (13/13 ve 13/13) yesil; 774 test, analyze 0 konu. Kare butcesi 0.242 ms. Sozlesme ve kapsam degismedi; android isi tamamlaninca check ile kapanir.",
   "protocol": 1
 }
