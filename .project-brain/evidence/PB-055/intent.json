@@ -1,0 +1,8 @@
+{
+  "contract": "76b201d24807ac5f",
+  "epoch": "ba767f06a38a5db6",
+  "independent": false,
+  "intent": "9b31954a4e83d096",
+  "note": "CI tek dogrulama kanali (C-025); uc kullanmdan kaldirma uyarisini kapatmak icin dort action bir kac ana surum ileri alinir (surum notlarina gore drop-in, girdiler ayni). gradle/actions v6 telifli bilesen Kullanim Kosullari'ni kabul ettirdigi icin KULLANILMAZ; setup-gradle v4 korunur. Degisiklik yalniz .github/workflows/build.yml.",
+  "protocol": 1
+}

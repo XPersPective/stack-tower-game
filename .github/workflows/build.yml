@@ -31,7 +31,7 @@ jobs:
     env:
       CI: 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -46,7 +46,7 @@ jobs:
         run: |
           flutter test test/audit_visual_capture_test.dart
           flutter test test/audit_contact_sheet_test.dart
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: visual-identity-sheets
           path: .project-brain/evidence/audit-visual/sheets/*.png
@@ -57,13 +57,13 @@ jobs:
     needs: gates
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.47.2'
           cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: flutter pub get
@@ -88,13 +88,16 @@ jobs:
       # iş düzeyi `env` içinde değerlendirilip bayrak olarak aktarılır.
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
       # Gradle bağımlılık önbelleği: Kotlin/AGP artefaktları her koşuda Maven'den
       # indirilmez — hız sınırına (429) takılmaz, derleme kısalır.
+      # PB-055: v4'te KALINIR. v6, önbelleklemeyi telifli `gradle-actions-caching`
+      # bileşenine taşır ve yükseltme onun Kullanım Koşulları'nı kabul sayılır
+      # ("By upgrading to v6, you accept the Terms of Use") — kullanıcı kararı gerekir.
       - uses: gradle/actions/setup-gradle@v4
       - uses: subosito/flutter-action@v2
         with:
@@ -130,12 +133,12 @@ jobs:
         run: flutter build appbundle --release
       - name: Derleme özeti
         run: ls -la build/app/outputs/flutter-apk/ build/app/outputs/bundle/release/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: apk-release
           path: build/app/outputs/flutter-apk/*.apk
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: appbundle
           path: build/app/outputs/bundle/release/app-release.aab
