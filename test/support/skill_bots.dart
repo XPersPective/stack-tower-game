@@ -1208,103 +1208,46 @@ SkillBot _neonCleanBot() {
 
 /// ZAMAN KIRICI: basılı tut = zaman donar + gemi parmağa yönelir.
 ///
-/// Mermiler geminin hizasından geçer. Kritik değişmez (PB-049): merminin
-/// geminin hizasını geçeceği x = s.x + (shipY - s.y) * vx / 120 — dondurma
-/// hızı ölçeğinden BAĞIMSIZ (yatay ve dikey hareket aynı ölçekte). Yani
-/// "geçiş noktası" sabittir ve bot şu anki durumdan hesaplayabilir.
+/// PB-052: önüne yana kayan kristal duvarlar iner; her kıymık duvarının
+/// `gapX` alanını (gemi hizasındaki gedik merkezi — kayarken bile sabit)
+/// taşır. Kritik değişmez (PB-049): kıymıklar yatay ve dikey aynı ölçekle
+/// hareket eder → dondurma hızını değiştirmez, gedik nereye varacaksa oraya
+/// varır. Bot şu anki durumdan hedefi doğrudan okur.
 ///
-/// Tehdit bölgesi: geçiş noktasının çevresindeki koruma bandı. Gemi 320 px/s
-/// ile mermiden (≈120 px/s) hızlı olduğu için bant genişliği dar tutulur:
-/// mermi geldiğinde gemi çoktan yanal kaymış olur.
-///
-/// Bot: bölgeden çıkacak en yakın güvenli x'e gider (basılı tutar → zaman
-/// donar, gemi gerçek zamanda çıkar), bölgeden çıkınca bırakır (zaman aksın →
-/// mermi geçip puan kazandırır).
+/// Bot: geçilmemiş EN YAKIN duvarın gediğine bas-tut ile süzülür, gedikte
+/// bekler; duvar gemi hizasından tamamen geçince (kıymık alt banda inince)
+/// sonraki duvarın gediğine kayar. Yalnız public durumu okur, yalnız gerçek
+/// girdi (onHoldStart / onHoldMove / onRelease) verir.
 SkillBot _timeFreezeBot() {
   return (MiniGame g0, int tick) {
     final g = g0 as TimeFreezeGame;
     if (g.isOver) return;
 
-    const rise = 120.0; // dünya akış hızı (gemi yukarı süzülür)
-    final frozen = g.holding && g.freezeEnergy > 0;
-    final timeScale = frozen ? 0.04 : 1.0;
-
-    // tehdit bölgeleri: (lo, hi, gerçek zamanda kaç saniye sonra)
-    final zones = <({double lo, double hi, double t})>[];
+    // geçilmemiş en yakın duvar: gemi hizasının üstünde/üzerinde olan, hizaya
+    // en yakın (y'si en büyük) kıymık. Aynı duvarın kıymıkları aynı hizada
+    // doğar; hizada tamamen geçenler yer değiştirmeyi serbest bırakır.
+    Shard? wall;
+    final limit = g.shipY + 20 * g.scale;
     for (final s in g.shards) {
-      final r = s.r + g.shipR * 0.7;
-      final dy = g.shipY - s.y;
-      if (dy.abs() < r) {
-        // mermi şu an hizada: bulunduğu x yasak
-        zones.add((lo: s.x - r - 14, hi: s.x + r + 14, t: 0));
-      } else if (dy > 0) {
-        // yukarıdan geliyor: sabit geçiş noktası
-        final xc = s.x + dy * s.vx / rise;
-        final t = (dy - r) / (rise * timeScale); // gerçek saniye
-        if (t > 3.0) continue;
-        zones.add((lo: xc - r - 14, hi: xc + r + 14, t: t));
-      }
+      if (s.wave < 0 || s.y > limit) continue;
+      if (wall == null || s.y > wall.y) wall = s;
     }
-    if (zones.isEmpty) {
+    if (wall == null) {
       if (g.holding) g.onRelease(Offset(g.shipX, g.shipY));
       return;
     }
 
-    // En yakın güvenli çıkış: bot yalnız tehlike bölgesinden çıkmaya çalışır
-    // (daima "en rahat" yere kaçmak oyunu dondurup puanı düşürürdü).
-    final candidates = <double>{g.shipX};
-    for (final z in zones) {
-      candidates.add(z.lo - 6);
-      candidates.add(z.hi + 6);
-    }
-    double? best;
-    var bestScore = double.infinity;
-    double? fallback;
-    var fallbackMargin = double.negativeInfinity;
-    for (final c in candidates) {
-      final x = c.clamp(g.shipR + 2, g.w - g.shipR - 2);
-      // en yakın zonun dışına olan mesafe (içerideyse NEGATİF)
-      var margin = double.infinity;
-      for (final o in zones) {
-        double dd;
-        if (x >= o.lo && x <= o.hi) {
-          final dl = x - o.lo, dh = o.hi - x;
-          dd = -(dl < dh ? dl : dh);
-        } else {
-          final dl = (x - o.lo).abs(), dh = (x - o.hi).abs();
-          dd = dl < dh ? dl : dh;
-        }
-        if (dd < margin) margin = dd;
-      }
-      // aciliyet: yaklaşan zon ne kadar yakınsa o kadar baskın
-      var urgency = 0.0;
-      for (final o in zones) {
-        urgency += 1.0 / (o.t + 0.4);
-      }
-      if (margin > 0) {
-        final score = (x - g.shipX).abs() -
-            margin * 1.2 -
-            urgency * 6;
-        if (score < bestScore) {
-          bestScore = score;
-          best = x;
-        }
-      } else if (margin > fallbackMargin) {
-        // güvenli aday yok: en çok açıklık bırakan yere sığın
-        fallbackMargin = margin;
-        fallback = x;
-      }
-    }
-    best ??= fallback ?? g.shipX;
-
-    if ((best - g.shipX).abs() > 3) {
-      // tehlikeden uzaklaş: basılı tut (zaman donar → gemi gerçek zamanda çıkar)
+    final want = wall.gapX!;
+    if ((want - g.shipX).abs() > 2) {
+      // gediğe süzül: basılı tut (zaman donar → duvar yaklaşmadan varılır)
+      final at = Offset(want, g.shipY);
       if (!g.holding) {
-        g.onHoldStart(Offset(best, g.shipY));
+        g.onHoldStart(at);
       } else {
-        g.onHoldMove(Offset(best, g.shipY));
+        g.onHoldMove(at);
       }
     } else if (g.holding) {
+      // gedikte: bırak — zaman aksın, duvar geçsin, enerji şarj olsun
       g.onRelease(Offset(g.shipX, g.shipY));
     }
   };

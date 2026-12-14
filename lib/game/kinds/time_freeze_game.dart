@@ -1,10 +1,20 @@
 /// ZAMAN KIRICI — Zaman Donma (PB-043, DESIGN-20GAMES #9: Time Freeze).
 ///
-/// SUPERHOT prensibinin tek dokunuş hâli: gemi yukarı süzülür, mermiler
-/// enine uçar. BASILI TUT = zaman kristal buz gibi donar (mermiler %4
-/// hızla sürünür) ve gemi parmakla yana süzülür — MATRİS KAÇIŞI. Bırak =
-/// zaman akar. Donma enerjisi sınırlı (2.5 sn) ve bırakınca şarj olur.
-/// Mermi değince kayıp (kalkan: 1 sn dokunulmazlık). Skor = mesafe.
+/// SUPERHOT prensibinin bas-tut hâli: gemi yukarı süzülür; önüne yana kayan
+/// KRİSTAL DUVARLAR iner. Her duvarın tek bir GEDİĞİ vardır ve gedik geminin
+/// bulunduğu yerden uzağa açılır — durmak her duvarda vurulmaktır.
+/// BASILI TUT = zaman kristal buz gibi donar (kıymıklar %4 hızla sürünür) ve
+/// gemi parmakla yana süzülür — MATRİX KAÇIŞI: izle → dondur → gediğe süzül →
+/// bırak → duvar aksın. Bırak = zaman akar. Donma enerjisi sınırlı (2.5 sn)
+/// ve bırakınca şarj olur. Duvara değince kayıp (kalkan: bir sonraki duvar
+/// geçene dek dokunulmazlık). Skor = atlatılan duvar sayısı.
+///
+/// PB-052 — rastgele direnç: önceden kıymıklar geminin O ANKİ x'ine nişanlanıp
+/// 2,5–5 sn'de geliyordu; gemi donmuş zamanda bile gerçek zamanlı hareket
+/// ettiği için rastgele dokunup duran oyuncu ilk bölümde 20 koşunun 5'ini
+/// kazanıyordu (denetim ölçümü, CI run 47028519458). Tam genişlik + tek gedik
+/// ile şansla atlatma duvar başına ~%22'ye düşer: rastgele oyuncu hedefe
+/// ulaşamaz, beceri = gediği okuyup orada durmak.
 library;
 
 import 'dart:math' as math;
@@ -15,14 +25,35 @@ import '../fx/scene_kit.dart';
 import '../levels.dart';
 import '../mini_game.dart';
 
-/// Enine mermi — süzülen kristal kıymık.
+/// Kristal kıymık — duvarın tek sütunu (ya da serbest bir kıymık).
 class Shard {
   double x, y, vx, r;
   int hue;
 
-  /// PB-049: mermi geminin hizasını geçti mi? (kaçırma puanı bir kez sayılır)
+  /// Kıymık geminin hizasını geçti mi? (duvar puanı bir kez sayılır)
   bool passed = false;
-  Shard(this.x, this.y, this.vx, this.r, this.hue);
+
+  /// PB-052: ait olduğu duvar (−1 = serbest kıymık). Aynı duvarın kıymıkları
+  /// aynı hizada doğar ve aynı [`gapX`] değerini taşır.
+  final int wave;
+
+  /// Duvarın GEDİĞİNİN merkez x'i — duvar gemi hizasına ulaştığı andaki konum
+  /// (duvar yana kayar; bu değer sabittir). Beceri botu buradan okur.
+  final double? gapX;
+
+  /// Duvarın sol uç kıymığı: gemi hizasını geçince duvar "atlatıldı" sayılır.
+  final bool lead;
+
+  Shard(
+    this.x,
+    this.y,
+    this.vx,
+    this.r,
+    this.hue, {
+    this.wave = -1,
+    this.gapX,
+    this.lead = false,
+  });
 }
 
 /// Donma sisi parçacığı.
@@ -44,21 +75,27 @@ class TimeFreezeGame implements MiniGame, HoldGame {
   double shipR = 12;
   bool holding = false;
   double freezeEnergy = 1; // 0..1
-  double invuln = 0; // kalkan dokunulmazlık
+  double invuln = 0; // kalkan dokunulmazlık (oyun-saniye)
 
   final List<Shard> shards = [];
   final List<FrostFlake> frosts = [];
   double scroll = 0; // mesafe
   double spawnT = 0;
 
+  /// İmza anı (PB-052): bir duvar atlatılınca gemiden yayılan buz nabzı.
+  double dodgePulse = 0;
+
   int _score = 0, _perfects = 0, _combo = 0, _shields = 1;
   bool _over = false;
   bool _reached = false;
   double time = 0, flash = 0, shake = 0;
+
   /// PB-049: oyun RNG'si BÖLÜME GÖRE TOHUMLANIR → aynı bölüm her zaman
   /// aynı düzeni üretir. Bölümler tekrarlanabilir ve ölçülebilir olur
   /// (kalite kapıları tekrarlanabilir ölçüm yapar).
   math.Random _rnd = math.Random();
+  int _waveSeq = 0; // doğan duvar sayacı
+  final Set<int> _hitWaves = <int>{}; // gemine değen duvarlar (puan almaz)
 
   @override
   int get score => _score;
@@ -80,8 +117,12 @@ class TimeFreezeGame implements MiniGame, HoldGame {
   }
 
   @override
-  void start(LevelDef def,
-      {required MiniGameHost host, int shields = 1, int hue = 200}) {
+  void start(
+    LevelDef def, {
+    required MiniGameHost host,
+    int shields = 1,
+    int hue = 200,
+  }) {
     _def = def;
     _host = host;
     _rnd = math.Random(def.i * 7919 + 104729);
@@ -99,6 +140,9 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     freezeEnergy = 1;
     invuln = 1; // açılış dokunulmazlığı
     spawnT = 0;
+    dodgePulse = 0;
+    _waveSeq = 0;
+    _hitWaves.clear();
     shipX = w / 2;
     targetX = shipX;
     shipY = h * 0.7;
@@ -153,9 +197,19 @@ class TimeFreezeGame implements MiniGame, HoldGame {
   /* ------------------------- tick ------------------------- */
 
   static const double _shipRise = 120; // süzülme hızı (px/s)
-  double get _timeScale => (holding && freezeEnergy > 0) || _shortFreeze > 0
-      ? 0.04
-      : 1.0;
+
+  /// Gedik: bu kadar sütun genişliğinde boşluk bırakılır.
+  static const int _gapCols = 5;
+
+  double get _colGap => 22 * scale; // kıymıklar arası sütun aralığı
+  double get _shardR => 7 * scale; // duvar kıymığı yarıçapı
+  double get _gapHalf => (_gapCols + 1) * _colGap / 2; // kenar sütundan gediğe
+
+  /// Geçen duvar geminin altında bu mesafede erir.
+  double get _fadeDist => 90 * scale;
+
+  double get _timeScale =>
+      (holding && freezeEnergy > 0) || _shortFreeze > 0 ? 0.04 : 1.0;
 
   @override
   void tick(double dt) {
@@ -163,8 +217,12 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     time += dt;
     flash = math.max(0, flash - dt * 3);
     shake = math.max(0, shake - dt * 55);
-    invuln = math.max(0, invuln - dt);
+    dodgePulse = math.max(0, dodgePulse - dt * 2.4);
     _shortFreeze = math.max(0, _shortFreeze - dt);
+    // Dokunulmazluk ZAMANLA akar (PB-052): kalkan yandıktan sonra oyuncu
+    // dondurursa bir sonraki duvar gerçek zamanda gecikir ve koruma boşa
+    // akardı — donmuş zamanda koruma da donar.
+    invuln = math.max(0, invuln - dt * _timeScale);
 
     final frozen = _timeScale < 1;
     // enerji: dondururken tüket, akışta şarj
@@ -184,55 +242,48 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     final worldDt = dt * (frozen ? 0.15 : 1.0);
     scroll += _shipRise * worldDt;
 
-    // mermi doğumu
-    spawnT -= dt;
+    // duvar saati OYUN ZAMANINDA akar (PB-052): zaman donunca yeni duvar da
+    // doğmaz — dünya tümüyle durur, oyuncu yalnız gediği okuyup süzülür.
+    spawnT -= dt * _timeScale;
     if (spawnT <= 0) {
       spawnT = math.max(0.68, 1.2 - _def.speed * 0.09);
-      _spawnShard();
+      _spawnWall();
     }
 
-    // mermiler — zaman ölçeğiyle. Yatay ve dikey AYNI ölçekle hareket
-    // eder (PB-049): böylece dondurma bir "yavaş hareket" olur, merminin
-    // geminin hizasından geçeceği x KONUMU değişmez — oyuncu tepki verebilir.
+    // kıymıklar — zaman ölçeğiyle. Yatay ve dikey AYNI ölçekle hareket
+    // eder (PB-049): dondurma bir "yavaş hareket" olur, gediğin gemi
+    // hizasındaki varış konumu değişmez — oyuncu tepki verebilir.
     for (var i = shards.length - 1; i >= 0; i--) {
       final s = shards[i];
       s.x += s.vx * dt * _timeScale;
       s.y += _shipRise * dt * _timeScale;
-      // PB-049: puan mermi geminin hizasını GEÇTİĞİ anda sayılır (sahneden
-      // çıkmasını beklemeden). Böylece hedef = "kaç kez atlattın" net bir
-      // sayaç; ekrandan çıkma beklenmez.
+      // duvar gemi hizasını geçti: atlatıldıysa +1 (değen duvar sayılmaz)
       if (!s.passed && s.y > shipY + s.r + shipR * 0.7) {
         s.passed = true;
-        // Puan yalnız GERÇEKTEN kaçınılan mermi için: geminin geçiş
-        // noktasından uzakta olması gerekir (şansına yaslanan bir gemi
-        // puan kazanamaz → "beceri" ölçütü korunur).
-        final xc = s.x + (shipY - s.y) * s.vx / _shipRise;
-        if ((shipX - xc).abs() > s.r + shipR * 0.7 + 12) {
+        if (s.lead && !_hitWaves.contains(s.wave)) {
           _score++;
-        }
-        if (_def.target > 0 && _score >= _def.target) {
-          _win();
-          return;
-        }
-      }
-      if (s.x < -40 || s.x > w + 40 || s.y > h + 40) {
-        shards.removeAt(i);
-        // mermi sahneden çıktı: gemiye ulaşmadan ayrıldı → kaçırma sayılır
-        if (!s.passed) {
-          s.passed = true;
-          _score++;
+          _combo++;
+          dodgePulse = 1;
+          _host?.playSound('coin', combo: _combo);
+          _host?.haptic(6);
           if (_def.target > 0 && _score >= _def.target) {
             _win();
             return;
           }
         }
+      }
+      // geçen duvar geminin altında erir
+      if (s.y > shipY + _fadeDist) {
+        shards.removeAt(i);
         continue;
       }
       // çarpışma — cömertlik: geminin yarıçapı görselinden %30 küçük
       // (oyuncu "değdi" dediğinde gerçekten değmiş olur)
-      final d = math.sqrt((s.x - shipX) * (s.x - shipX) +
-          (s.y - shipY) * (s.y - shipY));
+      final d = math.sqrt(
+        (s.x - shipX) * (s.x - shipX) + (s.y - shipY) * (s.y - shipY),
+      );
       if (d < s.r + shipR * 0.65 && invuln <= 0) {
+        _hitWaves.add(s.wave);
         _hit();
         return;
       }
@@ -240,8 +291,13 @@ class TimeFreezeGame implements MiniGame, HoldGame {
 
     // donma sisi
     if (frozen && _rnd.nextDouble() < dt * 22) {
-      frosts.add(FrostFlake(
-          _rnd.nextDouble() * w, _rnd.nextDouble() * h, 3 + _rnd.nextDouble() * 7));
+      frosts.add(
+        FrostFlake(
+          _rnd.nextDouble() * w,
+          _rnd.nextDouble() * h,
+          3 + _rnd.nextDouble() * 7,
+        ),
+      );
     }
     for (var i = frosts.length - 1; i >= 0; i--) {
       frosts[i].life += dt;
@@ -249,37 +305,66 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     }
   }
 
-  /// Gemiye nişanlı mermi: gemi hizasına vardığında dünya akışıyla alçalacağı
-  /// kadar yukarıdan doğar (± küçük saçılım) — oyuncu ya yana süzülür ya zamanı
-  /// dondurur.
+  /// KRİSTAL DUVAR (PB-052): tam genişlikte, yana kayan tek sıra kıymık.
   ///
-  /// PB-049 denge: yatay hız ölçeklendirmesiz uygulanıyordu (×2.2) ve
-  /// mermi 380 px/s ile geliyordu. Tehdit bandı (geminin ±29 px çevresi)
-  /// boyunca mermi ekranın yarısını süpürüyordu — kaçacak yer kalmıyordu.
-  /// Artık yatay hız ~160 px/s: tehdit bandı ~60 px, tepki süresi ~1.4 sn.
-  void _spawnShard() {
+  /// Duvar `eta` oyun-saniye sonra gemi hizasına ulaşır; her kıymık o andaki
+  /// VARIŞ x'ine göre doğar (duvar kayarken gedik de kayar — oyuncu varış
+  /// konumunu okumalı). GEDİK `_gapCols` sütun genişliğindedir ve ASLA
+  /// geminin bulunduğu yerde açılmaz: her duvar bir yer değiştirme ister,
+  /// dokunmayan gemi ilk duvarda vurulur.
+  void _spawnWall() {
+    final speed = _def.speed;
     final fromLeft = _rnd.nextBool();
-    final r = (6 + _rnd.nextDouble() * 6) * scale;
-    final vx = (fromLeft ? 1 : -1) *
-        (68 + _rnd.nextDouble() * 30 + _def.speed * 12) *
+    final vx =
+        (fromLeft ? 1 : -1) *
+        (72 + _rnd.nextDouble() * 24 + speed * 12) *
         scale;
-    final startX = fromLeft ? -30.0 : w + 30;
-    final tCross = (shipX - startX).abs() / vx.abs();
-    final aimY =
-        shipY - _shipRise * tCross + (_rnd.nextDouble() - 0.5) * shipR * 2.4;
-    shards.add(Shard(
-      startX,
-      aimY,
-      vx,
-      r,
-      _def.theme.hues[_rnd.nextInt(_def.theme.hues.length)],
-    ));
+    // hız arttıkça duvar daha yakın doğar (tepki süresi kısalır)
+    final eta = math.min(2.8, math.max(2.0, 3.2 - 0.4 * speed));
+    final gap = _colGap;
+    final cols = (w / gap).round() + 2;
+    final x0 = (w - (cols - 1) * gap) / 2;
+    final half = _gapCols ~/ 2;
+    // gedik merkez adayları: iki kenar sütun da var olsun, gedik ekranda kalsın
+    final cands = <int>[];
+    for (var mid = half + 1; mid + half + 1 < cols; mid++) {
+      final cx = x0 + mid * gap;
+      if (cx - _gapHalf < 8 * scale || cx + _gapHalf > w - 8 * scale) continue;
+      cands.add(mid);
+    }
+    if (cands.isEmpty) return; // olamaz: en dar ekranda bile gedik sığar
+    final away = <int>[
+      for (final m in cands)
+        if ((x0 + m * gap - shipX).abs() > _gapHalf + 14 * scale) m,
+    ];
+    final pool = away.isEmpty ? cands : away;
+    final mid = pool[_rnd.nextInt(pool.length)];
+    final first = mid - half;
+    final wave = _waveSeq++;
+    final y = shipY - _shipRise * eta;
+    final hue = _def.theme.hues[_rnd.nextInt(_def.theme.hues.length)];
+    final gapX = x0 + mid * gap;
+    for (var i = 0; i < cols; i++) {
+      if (i >= first && i < first + _gapCols) continue;
+      shards.add(
+        Shard(
+          x0 + i * gap - vx * eta, // varış x'inden geriye: kayarak ulaşır
+          y,
+          vx,
+          _shardR,
+          hue,
+          wave: wave,
+          gapX: gapX,
+          lead: i == 0,
+        ),
+      );
+    }
   }
 
   void _hit() {
     if (_shields > 0) {
       _shields--;
-      invuln = 1.2;
+      invuln = 1.2; // bir sonraki duvar geçene dek (oyun-saniye)
       flash = 0.3;
       shake = 16;
       _combo = 0;
@@ -313,6 +398,10 @@ class TimeFreezeGame implements MiniGame, HoldGame {
       MiniGameResult(points: _score, perfects: _perfects, reached: _reached);
 
   /* ----------------------------- render ----------------------------- */
+
+  /// Geçen duvar geminin altında `_fadeDist` boyunca erir: 1 → 0.
+  double _fadeOf(double y) =>
+      y > shipY ? math.max(0.0, 1 - (y - shipY) / _fadeDist) : 1.0;
 
   @override
   void render(Canvas canvas, Size size) {
@@ -395,48 +484,25 @@ class TimeFreezeGame implements MiniGame, HoldGame {
             ..strokeCap = StrokeCap.round);
     }
 
-    // mermiler — parlak kristal kıymık + iz
-    for (final s in shards) {
-      canvas.save();
-      canvas.translate(s.x, s.y);
-      // iz: geldikleri yöne (yukarı) incelen çizgi
-      canvas.drawLine(
-          Offset.zero,
-          Offset(0, -s.r * 4.5),
-          Paint()
-            ..strokeWidth = s.r * 0.5
-            ..strokeCap = StrokeCap.round
-            ..shader = LinearGradient(
-              begin: Alignment.bottomCenter,
-              end: Alignment.topCenter,
-              colors: [_hsl(s.hue.toDouble(), 90, 62).withValues(alpha: .45), Colors.transparent],
-            ).createShader(Rect.fromCenter(center: Offset(0, -s.r * 2.2), width: 1, height: s.r * 4.5)));
-      canvas.rotate(time * 2 + s.x * 0.01);
-      final body = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset.zero, width: s.r * 2.4, height: s.r * 1.1),
-          Radius.circular(s.r * 0.3));
-      canvas.drawRRect(body, Paint()
-        ..color = _hsl(s.hue.toDouble(), 95, 62).withValues(alpha: .28)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
-      canvas.drawRRect(body, Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_hsl(s.hue.toDouble(), 60, 92), _hsl(s.hue.toDouble(), 92, 58)],
-        ).createShader(body.outerRect));
-      canvas.drawLine(
-          Offset(-s.r * 0.6, -s.r * 0.22), Offset(s.r * 0.6, -s.r * 0.22),
-          Paint()
-            ..color = Colors.white.withValues(alpha: .8)
-            ..strokeWidth = 1.4
-            ..strokeCap = StrokeCap.round);
-      canvas.restore();
-    }
+    // kristal duvarlar — kıymıklar, izleri ve neon raylar (PB-052)
+    _drawWalls(canvas);
 
     // gemi — burun yukarı ışık mekiği + motor alevi (çarpışma dairesinden
     // görünürde biraz büyük: oyuncu lehine tolerans)
     final sc = Offset(shipX, shipY);
     final R = shipR * 1.35;
+    // imza anı (PB-052): duvar atlatma nabzı — gediğe oturan gemiden
+    // yayılan buz halkası (skorun tek görsel kaynağı)
+    if (dodgePulse > 0) {
+      canvas.drawCircle(
+        sc,
+        R * (1.5 + 2.4 * (1 - dodgePulse)),
+        Paint()
+          ..color = const Color(0xFFD8F6FF).withValues(alpha: dodgePulse * .6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2,
+      );
+    }
     final flame = (frozen ? 0.35 : 1.0) * (0.8 + 0.2 * math.sin(time * 40));
     final flamePath = Path()
       ..moveTo(sc.dx - R * 0.36, sc.dy + R * 0.9)
@@ -507,6 +573,88 @@ class TimeFreezeGame implements MiniGame, HoldGame {
     if (flash > 0) {
       canvas.drawRect(bgRect,
           Paint()..color = Colors.white.withValues(alpha: flash * .4));
+    }
+  }
+
+  /// Kristal duvarlar (PB-052): aynı duvarın bitişik kıymıkları birer neon
+  /// ray taşır (gedik rayı ikiye böler); kıymıklar geldiği yönün tersine
+  /// incelen iz bırakır. Bulanık yalnız raylarda — kare bütçesi korunur.
+  void _drawWalls(Canvas canvas) {
+    final byWave = <int, List<Shard>>{};
+    for (final s in shards) {
+      if (s.wave >= 0) (byWave[s.wave] ??= <Shard>[]).add(s);
+    }
+    for (final part in byWave.values) {
+      part.sort((a, b) => a.x.compareTo(b.x));
+      final fade = _fadeOf(part.first.y);
+      if (fade <= 0 || part.length < 2) continue;
+      var start = 0;
+      for (var i = 1; i <= part.length; i++) {
+        // sıra sonu ya da sütun aralığından geniş boşluk = gedik → parça biter
+        final brk =
+            i == part.length || part[i].x - part[i - 1].x > _colGap * 1.6;
+        if (!brk) continue;
+        if (i - start >= 2) {
+          final a = part[start], b = part[i - 1];
+          canvas.drawLine(
+            Offset(a.x, a.y),
+            Offset(b.x, b.y),
+            Paint()
+              ..color = _hsl(
+                a.hue.toDouble(),
+                92,
+                62,
+              ).withValues(alpha: .30 * fade)
+              ..strokeWidth = a.r * 2.6
+              ..strokeCap = StrokeCap.round
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+          );
+        }
+        start = i;
+      }
+    }
+
+    for (final s in shards) {
+      final fade = _fadeOf(s.y);
+      if (fade <= 0) continue;
+      final rr = s.r * (0.65 + 0.35 * fade);
+      final sp = math.sqrt(s.vx * s.vx + _shipRise * _shipRise);
+      final len = rr * 4.5;
+      final tint = _hsl(s.hue.toDouble(), 92, 62);
+      // iz: geldiği yönün tersine incelen çizgi
+      canvas.drawLine(
+        Offset(s.x, s.y),
+        Offset(s.x - s.vx / sp * len, s.y - _shipRise / sp * len),
+        Paint()
+          ..color = tint.withValues(alpha: .32 * fade)
+          ..strokeWidth = rr * 0.5
+          ..strokeCap = StrokeCap.round,
+      );
+      // gövde: yatay kristal kıymık
+      final body = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(s.x, s.y),
+          width: rr * 2.6,
+          height: rr * 1.15,
+        ),
+        Radius.circular(rr * 0.3),
+      );
+      canvas.drawRRect(body, Paint()..color = tint.withValues(alpha: fade));
+      canvas.drawRRect(
+        body,
+        Paint()
+          ..color = Colors.white.withValues(alpha: .85 * fade)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+      canvas.drawLine(
+        Offset(s.x - rr * 0.6, s.y - rr * 0.22),
+        Offset(s.x + rr * 0.6, s.y - rr * 0.22),
+        Paint()
+          ..color = Colors.white.withValues(alpha: .8 * fade)
+          ..strokeWidth = 1.2
+          ..strokeCap = StrokeCap.round,
+      );
     }
   }
 }
