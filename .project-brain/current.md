@@ -7,8 +7,8 @@ Verified present reality only. Markers: VERIFIED | OBSERVED | INFERRED | STALE |
 - Paket kimliği (geliştirme): com.stacktower.stack_tower_game; uygulama adı "Stack Tower Game" (VERIFIED)
 - Kaynak oyun: HTML/JS + Capacitor; `reference/www/` içinde donduruldu (VERIFIED)
 - Premium katman: aurora canlı gökyüzü + cam panel + gradyan buton kütüphanesi `lib/ui/`; ortam animasyonları `AmbientMotion` kapısıyla testte kapalı (VERIFIED — PB-031 kapanışı)
-- Doğrulama (kullanıcı yönü 2026-12-02): ağır test/derleme/captcha yerel makinede çalıştırılmaz; `gates`/`test`/`android` işleri GitHub Actions'da koşar. `python tools/ci_verify.py` mevcut HEAD için CI sonucunu ve APK/AAB artifact'larını doğrular (VERIFIED — son yeşil run 46959030185, head 4d3a8ed)
-- Üretim teslimi (PB-046/PB-051): CI `apk-release` (3 ABI) + `appbundle` + `visual-identity-sheets` artifact'ları üretildi; release APK emülatörde kurulup açıldı (`.project-brain/evidence/PB-051/local_release_open.png`). Mağaza yükleme ve TD-001 paket kimliği kullanıcı kararına açık.
+- Doğrulama (kullanıcı yönü 2026-12-02 → C-025): ağır test/derleme/captcha yerel makinede çalıştırılmaz; `gates`/`test`/`android` işleri GitHub Actions'da koşar. `python tools/ci_verify.py` mevcut HEAD için CI sonucunu ve APK/AAB artifact'larını doğrular (VERIFIED — son yeşil run 49411875376, head eb75811: `gates`/`test`/`android` üçü yeşil; kapı ve denetim satırlarının okunması anthology bölümünde)
+- Üretim teslimi (PB-046/PB-051): CI `apk-release` (3 ABI) + `appbundle` + `visual-identity-sheets` artifact'ları üretildi; release APK emülatörde kurulup açıldı (kanıt `.project-brain/evidence/PB-051/local_release_open.png`, commit 6c0b23a'da — 4ca1c40 boot GC ile çalışma kopyasından temizlendi; `git show 6c0b23a:.project-brain/evidence/PB-051/local_release_open.png`). Mağaza yükleme ve TD-001 paket kimliği kullanıcı kararına açık.
 
 ## Map
 <!-- path — role. Orientation index: read this instead of exploring. <=40 lines. -->
@@ -20,7 +20,7 @@ Verified present reality only. Markers: VERIFIED | OBSERVED | INFERRED | STALE |
 - `lib/game/gameplay.dart` — motor durumu/tik/efekt havuzları (game.js birebir; ADR-002)
 - `lib/game/scene_painter.dart` — tüm render katmanları (game.js render birebir; inceleme PASS)
 - `lib/game/game_session.dart` — oturum/akış orkestrasyonu (ui.js onEngineEvent karşılığı)
-- `lib/game/mini_game.dart` + `lib/game/kinds/*` — antoloji: MiniGame sözleşmesi + 10 mini-oyun (stack,catcher,ring,launch,merge,path,sort,balance,defend,rhythm) + opsiyonel yetenek arayüzleri (HapticPatternHost, InputGate, HoldGame)
+- `lib/game/mini_game.dart` + `lib/game/kinds/*` — antoloji: MiniGame sözleşmesi + 25 mini-oyun (ilk 10: stack,catcher,ring,launch,merge,path,sort,balance,defend,rhythm; +15 tür PB-041..045; 4 kopya tür PB-048'de yenisiyle değişti: encircle, chain, rotFit, colorMix) + opsiyonel yetenek arayüzleri (HapticPatternHost, InputGate, HoldGame, DragGame)
 - `lib/game/market.dart` — pazar yeri saf mantığı (gün tohumlu rotasyon, satın alma, sandık, kalıntı parçası)
 - `lib/preview/preview_painter.dart` — önizleme sahnesi painter'ı (preview.js draw birebir; PB-009 kabul)
 - `lib/game/audio.dart` — ses denetleyicisi (27 varlık; eksik varlık güvenli); +6 premium WAV (assets/sounds/)
@@ -35,14 +35,15 @@ Verified present reality only. Markers: VERIFIED | OBSERVED | INFERRED | STALE |
 - `lib/services/storage.dart` — KeyValueStorage (SharedPreferences/Memory)
 - `lib/services/leaderboard_service.dart` — kalıcı skor kuyruğu + toplu flush + fetchBoard (dart:io taşıyıcı, ek paket yok)
 - `lib/services/session.dart` — oturum belirteci (SecureStore soyutlaması), AuthProvider arayüzü, hesap silme
-- `test/` — 760+ test öğesi (flutter test 2026-12-02, hepsi yeşil): parite
-  snapshot, ekonomi, drop, motor, twist, juice, ekran akışları, antoloji
-  mini-oyunları, mazar, dağıtım, duman + entegrasyon, skor istemcisi, premium
-  anlık görüntü + ayarlar etkileşimi, **kalite kapıları (G1-G5)**, **negatif
-  kapı kanıtı**, **kare bütçesi**, görsel kimlik denetimi: parite snapshot, ekonomi, drop, motor, twist, juice, ekran akışları, antoloji mini-oyunlar, pazar, dağıtım, duman + entegrasyon, skor istemcisi, premium anlık görüntü + ayarlar etkileşimi
+- `test/` — 772 test öğesi + worker 12/12 (CI run 49411875376, 2026-12-14:
+  analyze 0 konu, hepsi yeşil): parite snapshot, ekonomi, drop, motor, twist,
+  juice, ekran akışları, antoloji mini-oyunları, mazar, pazar, dağıtım, duman +
+  entegrasyon, skor istemcisi, premium anlık görüntü + ayarlar etkileşimi,
+  **kalite kapıları (G1-G5)**, **negatif kapı kanıtı**, **kare bütçesi**, görsel
+  kimlik denetimi
 - `tools_js/gen_levels_snapshot.js` — JS parite fixture üreteci (node)
 - `worker/` — Cloudflare Workers + D1 API (auth/me/leaderboard/score/account; jwt.ts + providers.ts + logic.ts; node:test 12 test, 2026-10-30 yeşil)
-- `store/` — mağaza metinleri + gizlilik politikası; `.github/workflows/build.yml` — CI (analyze/test/appbundle)
+- `store/app-store.md`, `store/google-play.md` — mağaza metinleri (25 tür); `store/privacy-policy.html` — gizlilik politikası; `.github/workflows/build.yml` — CI (`test`: analyze + test + worker + ses varlıkları; `gates`: G1–G5 + negatif kanıt + kare bütçesi + görsel kimlik sayfaları; `android`: release APK + AAB)
 - `android/app/**` + `ios/Runner/**` — platform kabukları (ikon/splash PB-014, native kimlik yapılandırması PB-031: Podfile, Info.plist yer tutucuları)
 - `tools/gen_sounds.dart` — 27 ses varlığı üreteci; `test/tools/gen_icons_test.dart` — ikon seti üreteci (PB_ICONS=1)
 - `README.md` — kurulum + test + Üretim adımları (OAuth id'leri, Apple yeteneği, worker deploy)
@@ -62,6 +63,7 @@ Sources: `lib/game/{gameplay,scene_painter,twists}.dart`, `lib/game/levels.dart`
 - twist kancaları (spawn yönü/açısı, daralan duvar + uçuş clamp'i, altın/kritik zarı, hayalet ikiz, hit-stop) `twist != null` koşullu — twistsiz bölümlerde referans pacing birebir; drop_core paritesine dokunmaz (C-002); KRİTİK ×5 + altın blok paraları onWin'de cüzdana ödenir
 - juice (PB-016, ADR-010): hit-stop her mükemmelde 40ms+4ms×kombo (tavan 70ms, kritik dahil), squash&stretch 120ms ±%12, tam-ekran flaş (mükemmel α0.18 tema / kritik α0.35 beyaz, 90ms), haptic desenleri (`HapticPatternHost`, başlangıç anları), 12 konfeti + yıldız izi, `_fxRnd` sunum RNG'si; efektler `fxDt` saatiyle akar; hit-stop penceresinde dokunuş `InputGate` ile yok sayılır
 - **PB-033 sunum katmanı (kayıma kök nedeni onarıldı):** play_screen `_MiniGamePainter` artık `repaint` listenable bağlı (`_SceneRepaint`, her tik notify) + `RepaintBoundary` — PB-022'de kopan kare-başı render döndü (kamera inişi/süzülen blok her karede); dt sabit alt-adım (≤1/60, tavan 3) host'ta; kamera zoom A4 (8+ blok 0.92, kazanınca fit, pivot alt-merkez); ateş modu A2 (combo≥3 kor izi `_fxRnd`'li); A1 parlak 2. halka; B1 final rotasyonu `finaleFor(i)` 4 stil (konfeti/meteor/kuş/aurora, ardışık çakışmasız); popup Picture önbelleği (LRU 240, alpha 12 adım); `levelSignature(i)` deterministik hue/skyPhase/silVariant — dünya içinde 15 bölüm farklı palet fazında (A3: 60sn ±4° hue döngüsü); C-002 korunur (drop_core diff boş); **oynanabilirlik onarımı: resize() taban bloğu (w-baseW)/2'ye sabitleyip kuleyi aynı deltayla taşır (initState w=0 dünyası + ilk-kare-sonrası resize akışı kuleyi sol kenarda yarı kesik doğuruyordu — kullanıcı raporu, birim testli)**
+- `lib/game/levels.dart` son değişiklikleri antoloji kayıtlarıdır: `kKindSpecs`/`kKindMechanics` tür kayıtları ve ipuçları (en son ZAMAN KIRICI ipucu, cd9afc1); bölüm verisi paritesi CI'daki snapshot testiyle korunur
 
 ### screens
 Status: OBSERVED (tüm ekranlar emülatörde çalışıyor: menü→harita→önizleme→oyun→sonuç→mağaza/görevler; ekran kanıtları .project-brain/evidence/PB-006/)
@@ -80,22 +82,46 @@ Sources: `lib/screens/**`, `lib/preview/**`, `lib/ui/**`, `test/{widget,play_scr
 - premium katman (PB-031): aurora zemin + cam kartlar + gradyan butonlar; menü nefes alan logo; ayarlar G/Ç + hesap silme (onaylı, hata yolunda oturum korunur); 390×844 + 360×640'da taşmasız (snapshot + widget test kanıtı)
 
 ### anthology
-Status: VERIFIED (25/25 tür oynanabilir + kalite kapılı; PB-047 denetim → PB-048 yeniden yazım → PB-049 görsel kimlik → PB-050 kapılar KAPANDI)
-Sources: `lib/game/mini_game.dart`, `lib/game/kinds/*.dart`, `lib/game/fx/scene_kit.dart`, `test/quality_gates_test.dart`, `test/render_budget_test.dart`, `test/support/skill_bots.dart`
+Status: VERIFIED (25/25 tür oynanabilir + kalite kapılı; PB-047 denetim → PB-048 yeniden yazım → PB-049 görsel kimlik → PB-050 kapılar KAPANDI → PB-052 ZAMAN KIRICI → PB-053 RENK KAPI)
+Sources: `lib/game/mini_game.dart`, `lib/game/kinds/*.dart`, `lib/game/fx/scene_kit.dart`, `test/quality_gates_test.dart`, `test/render_budget_test.dart`, `test/support/skill_bots.dart`, `test/support/kind_kit.dart`, `test/color_gate_test.dart`, `test/time_freeze_test.dart`, `test/audit_visual_capture_test.dart`
 - MiniGame sözleşmesi; antoloji host play_screen içinde
 - **25 türün 25'i de kalite kapısında**: G1 dokunmadan kazanılmaz · G2 rastgele
   direnç (≤2/20) · G3 beceriyle kazanılır (≥16/20, gerçek girdi botuyla) ·
-  G4 benzersizlik · G5 render sağlamlığı → `test/quality_gates_test.dart` (181 test)
+  G4 benzersizlik · G5 render sağlamlığı → `test/quality_gates_test.dart` (188
+  test, negatif kapı kanıtıyla; tür başına gevşetilmiş eşik yok — `kGateLimits` boş)
+- **Ölçüm günlüğü**: kapı sonucu CI `gates` işinde satır satır yazılır —
+  `GATE|G<1-3>|GameKind.<tür>|<ilk|son>|won=n/20[|hedef=..|skorlar=..]`; kare
+  bütçesi `budget|<tür>|min=..ms`; denetim modeli `test` işinde
+  `AUDIT|FIRST|<tür>|passive=K/Y/S|..|randWin=n|..` (`test/audit_passive_test.dart`).
+  Okuma: `gh api --allow-escape-sequences repos/<sahip>/<depo>/actions/jobs/<iş-id>/logs`
+  (koşu sürerken `gh run view --log` çalışmaz).
+- **Kapanış ölçümü (CI run 49411875376, head eb75811; tablo `research/AUDIT-anthology-2026-11.md` §7)**:
+  G1 25/25 tür ilk ve son bölümde 0/20; G2 en yüksek 1/20 (NEON TEMİZLİK ilk+son,
+  AYNA İKİZ ilk); G3 24 tür ilk ve son bölümde 20/20, NEON TEMİZLİK son bölüm
+  19/20; kare bütçesi en yüksek 0,55 ms/kare (DÖNDÜR-GEÇ).
+- **ZAMAN KIRICI (PB-052)**: nişanlı tek mermi yerine yana kayan tam genişlik
+  kristal duvar + tek gedik (gedik asla gemide açılmaz); skor duvar başına;
+  donmuş zamanda duvar saati ve kalkan dokunulmazlığı oyun zamanında akar.
+  Bot 20/20, rastgele 0/20 (denetim modelinde önce ilk bölümde 5/20).
+- **RENK KAPI (PB-053)**: top zeminde durur; ZAMANLAMA YASASI (pencere, kapı
+  zıplama tepesinin %55'i yüksekliğine indiği anda topun sütununda); her kapıda
+  topun rengindeki parlak pencerenin yanında koyu ALDATICI açıklık. Bot 20/20
+  (önce 17/20 ilk, 18/20 son bölüm), rastgele 0/20; dokunmayan oyuncu ilk
+  bölümde ~6 sn'de kaybediyor.
 - **Girdi modelleri 7 çeşit**: tek düğme, seç-koy, hedefli dokunuş, sol-sağ,
   sürükle, bas-tut, yuvarlan (KATAMARI). `HoldGame.onHoldMove` ile basılı tut
   türleri YÖNLENİR (play_screen ham işaretçi dinleyicisi ile beslenir —
   hızlı sürüklemede `onTapDown` gelmediği için şarj/yön başlamıyordu).
-- **Mini-game RNG'leri bölüme göre tohumlanır** (DENGE, ZAMAN KIRICI, KATAMARI):
-  aynı bölüm aynı sonucu üretir → denge bir şans değil ölçülebilir kuvvet,
-  kalite kapıları tekrarlanabilir.
+- **Mini-game RNG'leri bölüme göre tohumlanır** (DENGE, ZAMAN KIRICI, KATAMARI,
+  RENK KAPI): aynı bölüm aynı sonucu üretir → denge bir şans değil ölçülebilir
+  kuvvet, kalite kapıları tekrarlanabilir.
 - **Görsel kimlik (PB-049)**: her türün kendi imza katmanı
   (`SceneKit._signature`) + HUD'ta türün kimlik rengi → ekran görüntüsünden
-  oyun tanınır. Kare bütçesi: en yüksek 3.2 ms/kare (sınır 16.6).
+  oyun tanınır. Kare bütçesi: en yüksek 0,55 ms/kare (run 49411875376; sınır 16,6).
+- **Bilinen sınırlar**: NEON TEMİZLİK botu tohumsuz RNG'ye bağlı → son bölümde
+  koşudan koşuya 19/20 ya da 20/20 (eşik ≥ 16); denetim modelinde tek tük rastgele
+  1/20 (SIRALA ilk: 19 koşu süre doldu; AYNA İKİZ ilk); mini-oyun tuvalinde ekran
+  okuyucu semantiği yok; PB-052/PB-053 sonrası cihaz/emülatör turu yapılmadı.
 
 ### construction-meta
 Status: VERIFIED (PB-029 DONE: tamamlanan bölüm adada yapı parçası yükseltir; haritada 1.2s ease-out yükselme + parıltı, blueprint metin/Semantics ipucu; dünya anıtı töreni görseli + harita obeliski PB-031 premium kapanışında: `MonumentCeremony` (ışık köprüleri) + `_drawMonument`)
@@ -114,6 +140,14 @@ Status: VERIFIED (storage + skor kuyruğu + oturum; PB-011 DONE; native kimlik P
 Status: VERIFIED kod (worker/ DONE; deploy edilmedi — wrangler + D1 hesabı gerekir)
 - uçlar: POST /auth/google|apple, GET /me, GET /leaderboard, POST /score, DELETE /account; HS256 oturum (30g), RS256+JWKS sağlayıcı doğrulama, UTC gün, tavanlar, hız sınırı
 - testler: node --experimental-strip-types --test → 12/12 (D1 entegrasyonu miniflare gerektirir, koşulmadı)
+
+### delivery
+Status: OBSERVED (CI `gates` → `test` → `android` üçü yeşil: run 49411875376, head eb75811; release APK/AAB artifact'ları üretiliyor; mağaza metinleri hazır, yükleme bu repoda yapılmaz)
+Sources: `.github/workflows/build.yml`, `store/app-store.md`, `store/google-play.md`, `store/privacy-policy.html`
+- `gates`: kalite kapıları + negatif kapı kanıtı (188 test), kare bütçesi (25), görsel yakalama (25) + temas sayfaları artifact'ı `visual-identity-sheets`
+- `test`: `flutter analyze` + `flutter test` (772) + worker (12) + ses varlıkları; `android`: release APK (3 ABI) + AAB
+- aynı dalda eski koşu iptal edilir (`concurrency`, cancel-in-progress); Gradle bağımlılık önbelleği `gradle/actions/setup-gradle@v4` (e9957a9 — android işi Maven 429 ile bir kez düşmüştü; izleyen koşullar yeşil)
+- `store/`: App Store + Google Play metinleri (25 tür) ve gizlilik politikası; paket kimliği TD-001 ve yükleme geliştirici kararı
 
 ## Known Unknowns
 - dünya anıtı töreni ÇÖZÜLDÜ: `MonumentCeremony` widget'ı (flow_overlays world adımı) + haritada tamamlanan dünyalarda `_drawMonument` (ışık köprüli obelisk) — construction-meta kapsamında PB-031 ile kapandı.

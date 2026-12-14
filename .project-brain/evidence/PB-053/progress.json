@@ -2,13 +2,13 @@
   "protocol": 1,
   "next": "Review passed on current digest; run `accept` and commit",
   "failing": "",
-  "dirty": "test/support/skill_bots.dart",
+  "dirty": "",
   "strategy": "review",
-  "attempt": "d51b91d2f2155245",
+  "attempt": "c864a9b46b4e85b5",
   "repeats": 0,
-  "contract": "6f2ebaf6c4e49dae",
+  "contract": "9f4ae09ff538aeab",
   "usage": {
-    "checks": 3,
-    "seconds": 15.922
+    "checks": 1,
+    "seconds": 7.828
   }
 }

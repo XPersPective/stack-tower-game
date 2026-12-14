@@ -104,3 +104,53 @@ Sonuçta girdi modelleri: tek düğme 6, seç-koy 5, hedefli dokunuş 5, sol-sa�
 - G4 Kopya yok: iki tür aynı (fiil, girdi) çiftini paylaşmıyor (bildirilen meta veri tablosu testi).
 - G5 Render sağlamlığı: NaN yok, save/restore dengeli, tüm türler 60 kare çiziliyor.
 - G6 Görsel kimlik: temas sayfaları insan/ajan incelemesine sunulur (kanıt şart).
+
+## 7. Kapanış ölçümleri (PB-048 → PB-053)
+
+Ölçüm: CI run 49411875376, head eb75811 (2026-12-14), `gates` işi `GATE|` satırları ve `test`
+işi `AUDIT|` satırları. Biçim: **G1 pasif · G2 rastgele · G3 gerçek girdi botu**, ilk bölüm /
+son bölüm, 20 koşu. Eşikler tür ayrımı olmadan: G1 = 0, G2 ≤ 2, G3 ≥ 16.
+
+### 7.1 Bulgu alan türler — önce / sonra
+
+| Tür | 2026-11-28 bulgusu (§2) | Müdahale | Kapanış (ilk / son) |
+|---|---|---|---|
+| YILDIZ AVCISI | dokunmadan **16/20**, rastgele **17/20** | PB-048: yıldız sepete düşmez | 0 · 0 · 20 / 0 · 0 · 20 |
+| DENGE | dokunmadan **2/20** | PB-048 başlangıç eğimi, PB-049 tohum | 0 · 0 · 20 / 0 · 0 · 20 |
+| RENK KAPI | §2 "mantık sağlam"; PB-053 öncesi bot **17/20** (ilk) ve **18/20** (son), eşikleri gevşek (≤3 / ≤4 / ≥8), denetimde rastgele 1/20 | PB-053: duran top + zamanlama yasası + aldatıcı açıklık | 0 · 0 · 20 / 0 · 0 · 20 (skor 10 / 28 = hedef) |
+| UZUN KARANLIK → ÇEVRELE | dokunmadan **5/20**, rastgele **15/20** | PB-048: çemberle kuşat (sürükle) | 0 · 0 · 20 / 0 · 0 · 20 |
+| HEXA NEON → ZİNCİR | dokunmadan **20/20** (4,5 sn) | PB-048: kıvılcım + zincirleme patlama | 0 · 0 · 20 / 0 · 0 · 20 |
+| ZAMAN KIRICI | dokunmadan **20/20** (3,7 sn); denetimde rastgele **5/20** (run 47028519458) | PB-048 skor = atlatma; PB-052 kayan kristal duvar + tek gedik | 0 · 0 · 20 / 0 · 0 · 20 |
+| YERÇEKİMİ KAPISI → RENK LABI | dokunmadan **20/20** (3,4 sn) | PB-048: damlayla hedef rengi tuttur | 0 · 0 · 20 / 0 · 0 · 20 |
+| KRİSTAL KESİK → DÖNDÜR-GEÇ | HALKA'nın kopyası | PB-048: şekli deliğe uydur (sol/sağ) | 0 · 0 · 20 / 0 · 0 · 20 |
+| YIKIM EKİBİ | **KAZANILAMAZ** | PB-048: sürükle-nişan (yay) fiziği | 0 · 0 · 20 / 0 · 0 · 20 |
+| IŞIK HUZMESİ | rastgele **18/20** (çözülmüş doğuyor) | PB-048: sahne çözülmemiş doğar | 0 · 0 · 20 / 0 · 0 · 20 |
+
+### 7.2 Tüm Kadro (25 tür, 150 kapı satırı)
+
+- **G1** 25/25 tür, ilk ve son bölümde **0/20**.
+- **G2** en yüksek **1/20**: NEON TEMİZLİK (ilk ve son), AYNA İKİZ (ilk). Diğer 22 tür 0/20.
+- **G3** 24 tür ilk ve son bölümde **20/20**; NEON TEMİZLİK son bölüm **19/20**
+  (botun RNG'si tohumsuz — bir önceki koşuda 20/20; eşik ≥ 16).
+- **Kare bütçesi** (PictureRecorder, 40 kare ortalaması, 5 koşunun en iyisi): en yüksek
+  **0,548 ms** (DÖNDÜR-GEÇ); RENK KAPI 0,221 ms; ZAMAN KIRICI 0,282 ms. Sınır 16,6 ms.
+- **Denetim modeli** (`AUDIT|` satırları, `test` işi): RENK KAPI pasif 0/20/0 (ilk ~6,4 sn,
+  son ~9,3 sn), rastgele 0/20; ZAMAN KIRICI pasif 0/20/0 (~3,7–3,8 sn), rastgele 0/20.
+  Rastgele 1/20 kalanlar: SIRALA ilk (19 koşu süre doldu), AYNA İKİZ ilk.
+- **Süit**: 772 test yeşil + worker 12/12, `flutter analyze` 0 konu; `gates` işi 188 + 25 + 25 + 1.
+
+### 7.3 Görsel kimlik
+
+PB-049'dan beri her türün imza katmanı var; temas sayfaları (4 adet) CI artifact'ı
+`visual-identity-sheets` ve `.project-brain/evidence/audit-visual/sheets/` içinde
+(run 49411875376 sürümü). PB-052 ve PB-053 ile ZAMAN KIRICI (dolu kristal duvar + gedik)
+ve RENK KAPI (parlak pencere + koyu aldatıcı + zeminde duran top) kareleri yenilendi.
+
+### 7.4 Açık sınırlar (dürüst liste)
+
+- NEON TEMİZLİK botu tohumsuz: son bölüm sonucu koşudan koşuya 19/20 ya da 20/20.
+- SIRALA ve AYNA İKİZ'de denetim modelinde tek tük rastgele kazanım (1/20); kalite
+  kapısında 0/20.
+- Mini-oyun tuvalinde ekran okuyucu semantiği yok (25 türün ortak sınırı); renk körü
+  ve TalkBack turu cihazda yapılmadı.
+- PB-052/PB-053 sonrası cihaz ya da emülatör turu yapılmadı; doğrulama CI ölçümleriyle.

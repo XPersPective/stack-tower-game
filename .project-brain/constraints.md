@@ -26,3 +26,4 @@ Only rules that change decisions. One line each, with source.
 - C-022: Tüm türler TEK dokunuşla oynanır ve 3 saniyede okunur; ek mekanik meta katmanında yaşar (source: Game-Ace/GGA araştırması)
 - C-023: Juice yasaları: her eyleme anında görsel+işitsel yanıt; yoğunluk ∝ önem; çeşitlilik alışkanlığı kırar (source: BloodMoon)
 - C-024: CLI Agent Pool KESİNLİKLE kullanılmaz; inceleme/delegasyon için yalnızca kendi alt ajanları (Agent tool, general-purpose) kullanılır — basit işlerde serbest (source: user 2026-10-25, iki mesaj)
+- C-025: Yerelde ağır derleme/test/captcha çalıştırılmaz — kullanıcının makinesinde yer ve sistem kaynağı harcanmaz; derleme ve doğrulama yalnız GitHub Actions'ta (ücretsiz) koşar, sonuç `python tools/ci_verify.py` ile doğrulanır (source: user 2026-12-02, 2026-12-14'te yinelendi)

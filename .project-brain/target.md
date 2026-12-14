@@ -38,6 +38,16 @@ değişikliği: RESEARCH-market.md §4 tasarım kararları + PB-015..021)
 test etme/emülatörde test etme, üretim düzeyini bitir." (user, 2026-10-29/30 —
 .workbuddy-ai memory'de kayıtlı; PB-031 premium kapanışının yetki kaynağı)
 
+"Oyunlar gerçekten benzersiz olmalı, birbirinin benzeri oyunlar olmamalı.
+Görseller mükemmel olmalı... Sektör standardının üzerinde olmalı." (user,
+2026-11-28 — antoloji denetimi PB-047 ve izleyen PB-048..053; ölçümler
+`research/AUDIT-anthology-2026-11.md`)
+
+"Derlemeleri yerelde yapmıyorsun, zaten açık kaynaklı, dolayısıyla GitHub
+Action'dan ücretsiz bir şekilde yapacaksın. Kesinlikle benim sistemimde yer ve
+sistem kaynaklarını harcamıyorsun. İşlere devam et, bitene kadar durma." (user,
+2026-12-14 — C-025: derleme ve doğrulama yalnız CI'da)
+
 ## Target State
 ### game-core (saf mantık — birebir port)
 - `lib/game/levels.dart`, `progress.dart`, `drop_core.dart`: reference/www JS ile
@@ -51,8 +61,14 @@ test etme/emülatörde test etme, üretim düzeyini bitir." (user, 2026-10-29/30
 - menu, map (3B takımada — PB-008), preview (sinematik), play+HUD, result, box,
   reward_room, shop, missions, board, settings — akış `reference/www/ui.js` ile aynı.
 ### anthology (YENİ — DESIGN-V2 §3.1)
-- 10 farklı MiniGame türü (STACK/CATCH/RING/LAUNCH/MERGE/PATH/SORT/BALANCE/DEFEND/RHYTHM);
+- 25 farklı MiniGame türü (ilk 10: STACK/CATCH/RING/LAUNCH/MERGE/PATH/SORT/BALANCE/
+  DEFEND/RHYTHM; +15 tür PB-041..045; 4 kopya tür PB-048'de yenisiyle değişti:
+  ÇEVRELE, ZİNCİR, DÖNDÜR-GEÇ, RENK LABI — kullanıcı yönü 2026-11-28);
   her bölüm farklı tür (ardışık aynı ≤1); ilk 5 bölüm 5 farklı tür.
+- Her tür benzersiz (çekirdek fiil + girdi modeli), kalite kapılarında doğrulanır
+  (G1 dokunmadan kazanılmaz, G2 rastgele direnç, G3 beceriyle kazanılır,
+  G4 kopya yok, G5 render sağlamlığı) ve ekran görüntüsünden tanınan görsel
+  kimliğe sahip; ölçümler CI'da (`GATE|` ve `AUDIT|` satırları).
 ### construction-meta (YENİ — DESIGN-V2 §3.2)
 - Görünür inşaat: her bölüm adada yapı parçası yükseltir; 3-5 bölümde yapı tamamlanır;
   dünyada anıt töreni; 10 dünya = Diyar finali. Haritada blueprint merakı.

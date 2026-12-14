@@ -1,6 +1,8 @@
 # ANTLOLOJİ DURUM RAPORU — 2026-11 (PB-040)
 
 > Not: bu rapor 2026-11-03/04 tarihli çalışmanın durum özetidir. 2026-11-28'de sayısal hataları ve yanıltıcı "kazanıldı" ifadeleri düzeltilmiştir. Benzersizlik, denge ve görsel kimlik ölçümleri için bkz. AUDIT-anthology-2026-11.md (PB-047).
+>
+> Not (2026-12-15): altındaki tablo **tasarım anını** yansıtır; dört tür PB-048'de (denetim bulgularıyla) kökten farklı mekanikle değiştirildi — 13 UZUN KARANLIK → **ÇEVRELE** (sürükle: çemberle kuşat), 14 HEXA NEON → **ZİNCİR** (tek dokunuş: zincirleme patlama), 20 KRİSTAL KESİK → **DÖNDÜR-GEÇ** (sol/sağ: şekli deliğe uydur), 18 YERÇEKİMİ KAPISI → **RENK LABI** (dokun: damlayla hedef rengi tuttur). 17 ZAMAN KIRICI PB-052'de nişanlı tek mermi yerine **kayan kristal duvar + tek gedik** mekanizmasına geçti; 11 RENK KAPI PB-053'te **duran top + zamanlama yasası + aldatıcı açıklık** ile rastgele direnç kazandı. Güncel kadro ve ipuçları: `lib/game/levels.dart` `kKindSpecs`; kapanış ölçümleri: AUDIT §7.
 ## 1. ANTLOLOJİ — 25 TÜR (10 → 25)
 | # | Tür | Glif | DNA | Mekanik (tek dokunuş C-022) | Görev |
 |---|-----|------|-----|------------------------------|-------|
