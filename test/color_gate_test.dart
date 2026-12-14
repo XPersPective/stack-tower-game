@@ -1,11 +1,14 @@
-/// PB-041 — RENK KAPI motor testleri: çözülebilirlik yasası, zıplama fiziği,
-/// kapı geçişi, renk perdesi, yanlış-renk çarpışması, kalkan, kazanma.
+/// PB-041 / PB-053 — RENK KAPI motor testleri: çözülebilirlik yasası, zıplama
+/// fiziği, zamanlama yasası (pencere zıplama yüksekliğinde ortalanır), renk
+/// perdesi, aldatıcı açıklık, kalkan, gerçek girdiyle kazanma, rastgele direnç.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stack_tower_game/game/kinds/color_gate_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
 import 'package:stack_tower_game/game/mini_game.dart';
+
+import 'support/kind_kit.dart' show firstLevelOf, lastLevelOf;
 
 /// Test mantık genişliği (resize(400, 800) ile eşli).
 const double kW = 400;
@@ -33,6 +36,61 @@ class _FakeHost implements MiniGameHost {
     gate.amp = 0;
   }
   return (g, host);
+}
+
+/// Gerçek (salınımlı) kurulum: türün ilk ve son bölümü.
+final List<int> _levels = [firstLevelOf(GameKind.colorGate), lastLevelOf(GameKind.colorGate)];
+
+ColorGateGame _live(int level, _FakeHost host) {
+  final g = ColorGateGame();
+  g.resize(kW, 800);
+  g.start(levelDef(level), host: host);
+  return g;
+}
+
+/// Beceri botunun aynısı (gerçek girdi): top yerde dururken "şimdi dokunsam
+/// geçiş güvenli mi" sorusunu oyunun fiziğiyle ileri tarar; ilk güvenli
+/// karede dokunur.
+void _hop(ColorGateGame g) {
+  final floor = g.floorY;
+  if (g.vy != 0 || g.ballY < floor) return; // havada: bekle
+  Gate? gate;
+  for (final x in g.gates) {
+    if (!x.passed) {
+      gate = x;
+      break;
+    }
+  }
+  final target = gate;
+  if (target == null) return;
+  final grav = g.gravityAccel, climb = g.climbSpeed;
+  final band = g.ballR + 7 + 0.6;
+  final edge = target.winW / 2 + 0.7 * g.ballR - 6;
+  var y = floor, v = -g.jumpSpeed;
+  var sy = target.y - g.scroll, t = g.time;
+  var sawBand = false, crossed = false, crossH = 0.0;
+  for (var k = 0; k < 90; k++) {
+    t += 1 / 60;
+    sy += climb / 60;
+    v += grav / 60;
+    y += v / 60;
+    if (y > floor) break;
+    if (y < sy) {
+      crossed = true;
+      break;
+    }
+    if ((sy - y).abs() <= band) {
+      final (x0, x1) = target.windowRange(t);
+      if (((x0 + x1) / 2 - g.w / 2).abs() > edge) return;
+      sawBand = true;
+      crossH = floor - sy;
+    } else if (sawBand) {
+      break;
+    }
+  }
+  if (crossed && sawBand && crossH >= 18 * g.scale) {
+    g.onTap(const Offset(200, 400));
+  }
 }
 
 void main() {
@@ -215,6 +273,91 @@ void main() {
     expect(r.reached, isTrue);
     expect(r.points, g.target);
     expect(host.events, contains('win'));
+  });
+
+  test('top zeminde durur: zıplama bitince kendiliğinden sekmez', () {
+    final (g, _) = _game();
+    expect(g.ballY, g.floorY);
+    g.onTap(const Offset(200, 400));
+    for (var i = 0; i < 120; i++) {
+      g.tick(1 / 60); // 2 sn: zıplama ~0,7 sn sürer
+    }
+    expect(g.ballY, g.floorY);
+    expect(g.vy, 0, reason: 'yerde duran top hareketsiz kalır');
+  });
+
+  test('zamanlama yasası: pencere, kapı zıplama yüksekliğine inince topun sütununda',
+      () {
+    for (final level in _levels) {
+      final g = _live(level, _FakeHost());
+      final alignH = g.jumpApex * 0.55;
+      expect(g.gates.length, g.target);
+      for (final gate in g.gates) {
+        expect(gate.decoyHue, isNot(gate.winHue), reason: 'aldatıcı başka renktir');
+        // kapı `alignH` yüksekliğine indiği AN: pencere topun sütununda
+        final t = (g.floorY - gate.y - alignH) / g.climbSpeed;
+        final (x0, x1) = gate.windowRange(t);
+        expect((x0 + x1) / 2, closeTo(kW / 2, 0.5),
+            reason: 'bölüm $level: pencere zıplama anında ortalanır');
+        // kapı zemine indiğinde (top yerde bekledi): pencere çoktan geçmiş
+        final (f0, f1) = gate.windowRange((g.floorY - gate.y) / g.climbSpeed);
+        final covers = kW / 2 + g.ballR * 0.7 > f0 && kW / 2 - g.ballR * 0.7 < f1;
+        expect(covers, isFalse,
+            reason: 'bölüm $level: yerde bekleyen top pencereyi yakalayamaz');
+      }
+    }
+  });
+
+  test("dokunmayan top vurulur: salınımlı kapıda 20 koşunun 20'si kayıp", () {
+    for (final level in _levels) {
+      for (var run = 0; run < 20; run++) {
+        final g = _live(level, _FakeHost());
+        var ticks = 0;
+        while (!g.isOver && ticks < 60 * 60) {
+          g.tick(1 / 60);
+          ticks++;
+        }
+        expect(g.isOver, isTrue, reason: 'bölüm $level koşu $run: 60 sn içinde biter');
+        expect(g.result().reached, isFalse,
+            reason: 'bölüm $level koşu $run: dokunmadan kazanılmaz');
+      }
+    }
+  });
+
+  test('gerçek girdiyle zamanlamayla zıpla: kalkan harcamadan kazanılır', () {
+    for (final level in _levels) {
+      final host = _FakeHost();
+      final g = _live(level, host);
+      final shields0 = g.shieldsLeft;
+      var ticks = 0;
+      while (!g.isOver && ticks < 60 * 150) {
+        g.tick(1 / 60);
+        _hop(g);
+        ticks++;
+      }
+      expect(g.isOver, isTrue, reason: 'bölüm $level: oyun biter');
+      expect(g.result().reached, isTrue, reason: 'bölüm $level: hedefe ulaşılır');
+      expect(g.score, g.target);
+      expect(g.shieldsLeft, shields0, reason: 'bölüm $level: hiçbir kapıya çarpmadan');
+      expect(host.events, contains('win'));
+    }
+  });
+
+  test('aldatıcı açıklık: başka renkli açıklık topun sütununa gelince vurur', () {
+    final (g, _) = _game();
+    final gate = g.gates.first;
+    // aldatıcıyı topun sütununa getir (salınım kapalı: pencere yerinde durur)
+    gate.baseX = gate.decoySide > 0
+        ? kW / 2 - gate.winW - gate.decoyGap - gate.winW / 2
+        : kW / 2 + gate.decoyGap + gate.winW / 2;
+    final (d0, d1) = gate.decoyRange(g.time);
+    expect((d0 + d1) / 2, closeTo(kW / 2, 0.5), reason: 'aldatıcı ortada');
+    g.scroll = gate.y - 400;
+    g.ballY = 410; // çizginin altında, bantta
+    g.vy = -300;
+    g.tick(1 / 60);
+    expect(g.shieldsLeft, 0, reason: 'başka renk: kalkan yanar');
+    expect(g.score, 0, reason: 'aldatıcıdan geçiş sayılmaz');
   });
 
   test('dağıtım: kindFor colorGate üretir, ardışık tekrar yok', () {

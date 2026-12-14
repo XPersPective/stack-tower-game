@@ -435,7 +435,8 @@ FingerStep rhythmStep() {
   };
 }
 
-/// RENK KAPI: düşerken zıpla; kapı penceresi topun üstünde değilse bekle.
+/// RENK KAPI: top zeminde durur (PB-053); sıradaki kapının penceresi topun
+/// sütununa gelince (top yerdeyse) zıpla, değilse bekle.
 FingerStep colorGateStep() => (g, t) {
       final c = g as ColorGateGame;
       Gate? ahead;
@@ -452,7 +453,8 @@ FingerStep colorGateStep() => (g, t) {
         final ok = kW / 2 + c.ballR * 0.7 > x0 && kW / 2 - c.ballR * 0.7 < x1;
         if (!ok) return;
       }
-      if (c.vy > 40) c.onTap(kTap);
+      // yerde duran top, pencere sütunundayken zıplar
+      if (ahead != null ? c.vy == 0 : c.vy > 40) c.onTap(kTap);
     };
 
 bool _cleanFits(List<int?> grid, CleanShape s, int r0, int c0) {

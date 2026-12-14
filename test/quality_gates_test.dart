@@ -33,15 +33,10 @@ const List<Size> _sizes = [
 String _name(GameKind kind) => kKindSpecs[kind]!.name;
 
 /// Türe özgü kapı eşikleri (koşu = 20). Varsayılan: pasif 0, rastgele ≤ 2,
-/// bot ≥ 16.
-///
-/// RENK KAPI: dünya kendiliğinden aktığı için pencere yerleşimi tesadüfen
-/// uyar ve oyun kendiliğinden bitebilir (kapı başına ~%50 isabet şansı);
-/// "dokunmadan kazanılımaz" burada istatistiktir → pasif ≤ 3, rastgele ≤ 4.
-/// Becerili bot da zamanlamayı her kapıda tam seçemez → ≥ 8.
-const Map<GameKind, ({int passive, int random, int bot})> kGateLimits = {
-  GameKind.colorGate: (passive: 3, random: 4, bot: 8),
-};
+/// bot ≥ 16 — PB-053'ten sonra tüm türler aynı ölçütte. (RENK KAPI için
+/// gevşetilmiş eşik kaldırıldı: top artık zeminde durur ve zamanlama yasası
+/// her kapıyı dokunmadan geçilmez kılar.)
+const Map<GameKind, ({int passive, int random, int bot})> kGateLimits = {};
 
 ({int passive, int random, int bot}) _limits(GameKind k) =>
     kGateLimits[k] ?? (passive: 0, random: 2, bot: 16);

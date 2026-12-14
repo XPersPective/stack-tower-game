@@ -212,34 +212,23 @@ SkillBot _launchBot(double speed) {
   return (false, -1, 0);
 }
 
-/// REN KAPI: kamera kendiliğinden akar; bot sıradaki kapı için "zıplarsam
-/// kesişim anında pencere topu kapsıyor mu" sorusunu ileri tarar ve en erken
-/// güvenli zıplama anını seçer. Mevcut yörünge zaten güvenliyse dokunmaz.
-/// Parametreleri (zıplama hızı, yerçekimi, tırmanış) oyunun public durumundan
-/// öğrenir — iç durumu kurcalamaz, yalnız gerçek dokunuşla oynar.
+/// RENK KAPI (PB-053): top zeminde durur; sıradaki kapının inişi ve salınımı
+/// önceden bellidir. Bot, top yerde dururken her karede "ŞİMDİ dokunsam"
+/// sorusunu oyunun kendi fiziğiyle ileri tarar (zıplama hızı, yerçekimi,
+/// tırmanış hızı — hepsi oyunun public ölçüleri; kare sırası oyunla aynı:
+/// saat → fizik → kamera → kapı): top kapı çizgisinin bandındayken topun
+/// RENGİNDEKİ pencere (Gate.windowRange) onu kapsıyor mu? İlk güvenli
+/// karede dokunur; top havadayken karışmaz. Yalnız public durumu okur,
+/// yalnız gerçek dokunuş verir.
 SkillBot _colorGateBot() {
-  double? jumpV, grav, climb;
-  var lastVy = 0.0, lastScroll = 0.0;
   return (MiniGame g0, int tick) {
     final g = g0 as ColorGateGame;
     if (g.isOver) return;
-    // öğrenme: yerçekimi = vy artışı (zıplama/sekmme kareleri hariç), tırmanış = scroll azalışı
-    if (tick > 0) {
-      final a = (g.vy - lastVy) / _dt;
-      if (a > 100 && a < 5000) grav = a;
-      final c = (lastScroll - g.scroll) / _dt;
-      if (c > 1) climb = c;
-    }
-    lastVy = g.vy;
-    lastScroll = g.scroll;
-    if (jumpV == null || grav == null || climb == null) {
-      // örnek zıplama: ilk kapı ~4 sn uzakta (güvenli)
-      if (tick == 5) {
-        g.onTap(_tap);
-        jumpV = g.vy;
-      }
-      return;
-    }
+
+    // top havada: zıplama sürüyor — yerde durana dek bekle
+    final floor = g.floorY;
+    if (g.vy != 0 || g.ballY < floor) return;
+
     Gate? gate;
     for (final x in g.gates) {
       if (!x.passed) {
@@ -249,80 +238,35 @@ SkillBot _colorGateBot() {
     }
     final target = gate;
     if (target == null) return;
-    final screenY = target.y - g.scroll;
-    final floor = g.h - g.ballR, ceil = 96 * g.scale;
 
-    // bir kare fizik adımı (zemin sekmesi ve tavan dahil)
-    (double, double) step(double y, double v) {
-      v += grav! * _dt;
+    final grav = g.gravityAccel, climb = g.climbSpeed;
+    // oyunun bandından 0.6 px geniş; pencere merkezinden 6 px kenar payı
+    final band = g.ballR + 7 + 0.6;
+    final edge = target.winW / 2 + 0.7 * g.ballR - 6;
+    var y = floor, v = -g.jumpSpeed;
+    var sy = target.y - g.scroll, t = g.time;
+    var sawBand = false, crossed = false, crossH = 0.0;
+    for (var k = 0; k < 90; k++) {
+      t += _dt;
+      sy += climb * _dt;
+      v += grav * _dt;
       y += v * _dt;
-      if (y > floor) {
-        y = floor;
-        v = jumpV! * 0.62; // zemin sekmesi (oyun sabiti)
+      if (y > floor) break; // yere indi: geçiş olmadı
+      if (y < sy) {
+        crossed = true; // çizgiyi yukarı yönlü geçti
+        break;
       }
-      if (y < ceil) {
-        y = ceil;
-        v = 0;
-      }
-      return (y, v);
-    }
-
-    // havada tutma: tepe noktasında (ya da [bandLow] üstünde düşerken) yeniden
-    // it → top [bandLow - zıplama, bandLow] bandında asılı kalır
-    const bandLow = 320.0;
-    void hover() {
-      if (g.vy > -120 && (g.ballY > bandLow || g.vy > 0)) g.onTap(_tap);
-    }
-
-    // girdisiz sürdürülünce kesişim bandının TAMAMI pencere içinde mi?
-    // [t0]: simülasyonun başladığı kare ofseti (bekleme sonrası için).
-    bool laneSafe(double y, double v, int t0) {
-      var inBand = false;
-      for (var k = 0; k < 420; k++) { // 7 sn: asılı banttan bırakınca kesişim zeminde ~5 sn sonra
-        (y, v) = step(y, v);
-        final t = (t0 + k + 1) * _dt;
-        final lineY = screenY + climb! * t;
-        if (lineY > g.h + 80) break;
-        if ((lineY - y).abs() <= g.ballR + 7) {
-          final ox = target.offset(g.time + t);
-          // oyunun kesişim kuralından 5 px içeride: kenar vuruşu riski yok
-          final c = target.baseX + ox + target.winW / 2;
-          if ((c - g.w / 2).abs() > target.winW / 2 + 0.7 * g.ballR - 5) {
-            return false;
-          }
-          inBand = true;
-        } else if (inBand) {
-          break; // bandı güvenli geçti
-        }
-      }
-      return inBand;
-    }
-
-    (double, double) coast(int frames) {
-      var y = g.ballY, v = g.vy;
-      for (var k = 0; k < frames; k++) {
-        (y, v) = step(y, v);
-      }
-      return (y, v);
-    }
-
-    // Her karede: bırakınca (girdisiz) kesişim bandı güvenli mi? Güvenliyse
-    // dokunma — top düşer, çizgi onu uygun anda yakalar (zeminde ~5 sn sonra).
-    final (cy, cv) = coast(1);
-    if (laneSafe(cy, cv, 1)) return;
-    // son çare: en erken güvenli zıplama anı
-    for (var wait = 0; wait <= 48; wait++) {
-      final (y, _) = coast(wait);
-      if (laneSafe(y, jumpV!, wait)) {
-        if (wait == 0) {
-          g.onTap(_tap);
-        }
-        return;
+      if ((sy - y).abs() <= band) {
+        final (x0, x1) = target.windowRange(t);
+        if (((x0 + x1) / 2 - g.w / 2).abs() > edge) return; // güvensiz
+        sawBand = true;
+        crossH = floor - sy;
+      } else if (sawBand) {
+        break; // bandı geçemeden düştü
       }
     }
-    // güvenli an yok: havada tut (hazırlık) — çizgi yaklaşana dek bekle; asılı
-    // bantta bırakma seçeneği her an hazırdır.
-    hover();
+    // güvenli geçiş: bant boyunca pencere kapsadı ve çizgi yeterince yüksek
+    if (crossed && sawBand && crossH >= 18 * g.scale) g.onTap(_tap);
   };
 }
 
