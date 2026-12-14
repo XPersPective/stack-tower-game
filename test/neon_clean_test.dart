@@ -1,11 +1,15 @@
 /// PB-041 — NEON TEMİZLİK motor testleri: yerleştirme, satır+sütun temizliği,
 /// skor, taşma → kalkan → kayıp, kazanma, el tazeleme.
+/// PB-054 — el dizisi bölüme göre tohumludur; bot çoklu tohumda sağlam.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stack_tower_game/game/kinds/neon_clean_game.dart';
 import 'package:stack_tower_game/game/levels.dart';
 import 'package:stack_tower_game/game/mini_game.dart';
+
+import 'support/kind_kit.dart';
+import 'support/skill_bots.dart';
 
 class _FakeHost implements MiniGameHost {
   final List<String> sounds = [];
@@ -200,5 +204,90 @@ void main() {
     expect(g.result().reached, isTrue);
     expect(g.result().points, 18, reason: '8 + 10 tam temizlik');
     expect(host.events, contains('win'));
+  });
+
+  group('PB-054 — el dizisi bölüme göre tohumludur', () {
+    String handKey(NeonCleanGame g) =>
+        g.hand.map((p) => '${p.shape.id}:${p.hue}').join(',');
+
+    /// Bölümün yalnız zar tohumu değiştirilmiş kopyası (hedef, hız, tema aynı).
+    LevelDef reseeded(LevelDef d, int k) => LevelDef(
+          i: d.i + 1000 * (k + 1),
+          stage: d.stage,
+          idx: d.idx,
+          num: d.num,
+          theme: d.theme,
+          target: d.target,
+          speed: d.speed,
+          tol: d.tol,
+          modifier: d.modifier,
+          coins: d.coins,
+          box: d.box,
+          name: d.name,
+          daily: d.daily,
+          endless: d.endless,
+          nightmare: d.nightmare,
+        );
+
+    NeonCleanGame seeded(LevelDef d) {
+      final g = NeonCleanGame();
+      g.resize(kW, kH);
+      g.start(d, host: _FakeHost());
+      return g;
+    }
+
+    test('aynı bölüm aynı el dizisini verir; farklı tohum farklı el', () {
+      final d = levelDef(0);
+      final a = seeded(d), b = seeded(d);
+      expect(handKey(a), handKey(b), reason: 'açılış eli bölümle başlar');
+      // üç el tüket: el tazelenince zar akışı da aynı kalmalı
+      for (final g in [a, b]) {
+        for (var round = 0; round < 3; round++) {
+          for (var i = 0; i < 3; i++) {
+            g.hand[i] = HandPiece(const CleanShape('dot', [(0, 0)]), 200);
+            g.onTap(Offset(cardX(g, i), handY(g)));
+            g.onTap(Offset(
+              g.boardX + g.cs * (i + 0.5),
+              g.boardY + g.cs * (round + 0.5),
+            ));
+          }
+        }
+      }
+      expect(handKey(a), handKey(b), reason: 'üç el tazelendikten sonra da aynı');
+      expect(handKey(seeded(reseeded(d, 0))), isNot(handKey(a)),
+          reason: 'farklı tohum farklı parça sırası verir');
+    });
+
+    test('bot: ilk ve son bölümün 12 tohumunda güvenilir (NEON| satırları)',
+        () {
+      const seeds = 12;
+      final bot = skillBotFor(GameKind.neonClean)!;
+      for (final (tag, level) in [
+        ('ilk', firstLevelOf(GameKind.neonClean)),
+        ('son', lastLevelOf(GameKind.neonClean)),
+      ]) {
+        final d = levelDef(level);
+        final cases = [
+          ('bolum', d),
+          for (var k = 0; k < seeds; k++) ('$k', reseeded(d, k)),
+        ];
+        var won = 0, realWon = false;
+        for (final (label, def) in cases) {
+          final g = seeded(def);
+          final r = botRun(g, bot, seconds: 150);
+          if (r.won) won++;
+          if (label == 'bolum') realWon = r.won;
+          final filled = g.grid.where((c) => c != null).length;
+          // ölçüm günlüğü: CI günlüğünde okunur (C-025 — yerelde ölçüm yok)
+          // ignore: avoid_print
+          print('NEON|$tag|tohum=$label|kazandi=${r.won ? 1 : 0}'
+              '|skor=${r.score}|hedef=${d.target}|cizgi=${g.linesCleared}'
+              '|dolu=$filled');
+        }
+        expect(realWon, isTrue, reason: '$tag bölüm: gerçek tohumda kazanılmadı');
+        expect(won, greaterThanOrEqualTo(seeds),
+            reason: '$tag bölüm: bot $won/${cases.length} tohumu kazandı');
+      }
+    }, timeout: const Timeout(Duration(minutes: 10)));
   });
 }

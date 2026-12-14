@@ -6,6 +6,10 @@
 /// (kalkan: alt 2 satırı temizler). Tek dokunuş: parçaya dokun (seç) →
 /// hücreye dokun (koy) — C-022. Skor: satır=8, çoklu temizlik +4/ek,
 /// tam temizlik +10. Hedef: def.target puan.
+///
+/// PB-054 — el dizisi bölüme göre tohumludur (diğer türlerdeki PB-049
+/// yasası): aynı bölüm aynı parça sırasını verir, denge bir şans değil
+/// ölçülebilir kuvvet ve kalite kapıları tekrarlanabilir ölçer.
 library;
 
 import 'dart:math' as math;
@@ -102,7 +106,10 @@ class NeonCleanGame implements MiniGame {
   double time = 0, shake = 0;
   final List<CleanFx> _fx = [];
   final List<ScorePop> _pops = [];
-  final math.Random _rnd = math.Random();
+  // oyun zarı: start'ta bölüme göre tohumlanır (parça sırası)
+  math.Random _rnd = math.Random();
+  // sunum zarı (sarsıntı): çizim oyun zarının akışını kaydırmasın
+  final math.Random _fxRnd = math.Random();
 
   @override
   int get score => _score;
@@ -131,6 +138,7 @@ class NeonCleanGame implements MiniGame {
       {required MiniGameHost host, int shields = 1, int hue = 200}) {
     _def = def;
     _host = host;
+    _rnd = math.Random(def.i * 7919 + 104729);
     for (var i = 0; i < grid.length; i++) {
       grid[i] = null;
     }
@@ -387,8 +395,8 @@ class NeonCleanGame implements MiniGame {
 
     canvas.save();
     if (shake > 0.2) {
-      canvas.translate(
-          (_rnd.nextDouble() - 0.5) * shake, (_rnd.nextDouble() - 0.5) * shake);
+      canvas.translate((_fxRnd.nextDouble() - 0.5) * shake,
+          (_fxRnd.nextDouble() - 0.5) * shake);
     }
 
     // tahta paneli

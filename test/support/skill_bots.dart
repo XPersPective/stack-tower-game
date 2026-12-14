@@ -1022,91 +1022,118 @@ SkillBot _katamariBot() {
   };
 }
 
-/// NEON TEMİZLİK: elden parça seç → tahtada EN İYİ yeri hesapla → oraya
-/// dokun. "En iyi" = en çok satır/sütun patlatacak yer; eşitlikte alçak
-/// (derinlik) ve komşuluğu yüksek yer tercih edilir (boşluk kapatma).
+/// NEON TEMİZLİK: elden parça seç → tahtada en iyi yere koy.
+///
+/// PB-054: değerlendirme yerleşim SONRASI tahtaya bakar. Eskiden yalnız
+/// "temizlenen çizgi + komşuluk − satır" sayılıyordu; komşuluk ödülü boş
+/// hücreleri çevreleyip delik açmayı da ödüllendiriyordu ve tahta deliklerle
+/// tıkandığında büyük parçalar sığmıyordu (son bölümde bot 19–20/20
+/// salınıyordu). Şimdi: delik cezası (iki karşı yanı dolu boş hücre — yalnız
+/// nokta ya da ucu denk gelen çubuk dolar), kenar teması ödülü (parçalar
+/// köşeye ve kenara yaslanır) ve elin kalan parçalarının yerleşimden sonra
+/// hâlâ sığması. Yalnız public durumu okur, yalnız gerçek girdi (onTap)
+/// verir.
 SkillBot _neonCleanBot() {
+  const n = kCleanGrid;
+  const dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)];
   return (MiniGame g0, int tick) {
     final g = g0 as NeonCleanGame;
     if (g.isOver || tick % 3 != 0) return;
 
-    // bir hamlede kaç satır/sütun dolar?
-    int linesAt(CleanShape shape, int r0, int c0, int hue) {
-      final tmp = List<int?>.from(g.grid);
-      for (final (dr, dc) in shape.cells) {
-        tmp[(r0 + dr) * kCleanGrid + (c0 + dc)] = hue;
-      }
-      var n = 0;
-      for (var r = 0; r < kCleanGrid; r++) {
-        var full = true;
-        for (var c = 0; c < kCleanGrid; c++) {
-          if (tmp[r * kCleanGrid + c] == null) {
-            full = false;
-            break;
-          }
-        }
-        if (full) n++;
-      }
-      for (var c = 0; c < kCleanGrid; c++) {
-        var full = true;
-        for (var r = 0; r < kCleanGrid; r++) {
-          if (tmp[r * kCleanGrid + c] == null) {
-            full = false;
-            break;
-          }
-        }
-        if (full) n++;
-      }
-      return n;
-    }
-
-    bool fits(CleanShape shape, int r0, int c0) {
+    bool fitsOn(List<int?> b, CleanShape shape, int r0, int c0) {
       for (final (dr, dc) in shape.cells) {
         final r = r0 + dr, c = c0 + dc;
-        if (r < 0 || r >= kCleanGrid || c < 0 || c >= kCleanGrid) return false;
-        if (g.grid[r * kCleanGrid + c] != null) return false;
+        if (r < 0 || r >= n || c < 0 || c >= n) return false;
+        if (b[r * n + c] != null) return false;
       }
       return true;
     }
 
-    // komşuluk: parçanın çevresindeki dolu hücre sayısı (boşluk kapatma)
-    int adjacency(CleanShape shape, int r0, int c0) {
-      var n = 0;
+    /// Yerleşimden sonra kalan tahta: dolan satır/sütunlar temizlenir.
+    (List<int?>, int) afterMove(CleanShape shape, int r0, int c0, int hue) {
+      final b = List<int?>.from(g.grid);
       for (final (dr, dc) in shape.cells) {
-        for (final (rr, cc) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
-          final r = r0 + dr + rr, c = c0 + dc + cc;
-          if (r < 0 || r >= kCleanGrid || c < 0 || c >= kCleanGrid) continue;
-          if (g.grid[r * kCleanGrid + c] != null) n++;
+        b[(r0 + dr) * n + (c0 + dc)] = hue;
+      }
+      final fullRows = <int>[], fullCols = <int>[];
+      for (var i = 0; i < n; i++) {
+        var rowFull = true, colFull = true;
+        for (var j = 0; j < n; j++) {
+          if (b[i * n + j] == null) rowFull = false;
+          if (b[j * n + i] == null) colFull = false;
+        }
+        if (rowFull) fullRows.add(i);
+        if (colFull) fullCols.add(i);
+      }
+      for (final r in fullRows) {
+        for (var c = 0; c < n; c++) {
+          b[r * n + c] = null;
         }
       }
-      return n;
+      for (final c in fullCols) {
+        for (var r = 0; r < n; r++) {
+          b[r * n + c] = null;
+        }
+      }
+      return (b, fullRows.length + fullCols.length);
     }
 
-    /// En iyi (parça indeksi, satır, sütun).
-    ({int idx, int r, int c})? bestMove() {
-      ({int idx, int r, int c})? best;
-      var bestScore = -1e9;
-      for (var i = 0; i < g.hand.length; i++) {
-        final p = g.hand[i];
-        if (p.used) continue;
-        final shape = p.shape;
-        for (var r = 0; r <= kCleanGrid - shape.rows; r++) {
-          for (var c = 0; c <= kCleanGrid - shape.cols; c++) {
-            if (!fits(shape, r, c)) continue;
-            final lines = linesAt(shape, r, c, p.hue);
-            final score = lines * 1000.0 +
-                adjacency(shape, r, c) * 12.0 +
-                shape.cells.length * 4.0 -
-                r * 3.0;
-            if (score > bestScore) {
-              bestScore = score;
-              best = (idx: i, r: r, c: c);
-            }
+    /// Delik: iki karşı yanı da dolu olan boş hücre.
+    int cavities(List<int?> b) {
+      var k = 0;
+      for (var r = 1; r < n - 1; r++) {
+        for (var c = 1; c < n - 1; c++) {
+          if (b[r * n + c] != null) continue;
+          if (b[(r - 1) * n + c] != null && b[(r + 1) * n + c] != null) k++;
+          if (b[r * n + c - 1] != null && b[r * n + c + 1] != null) k++;
+        }
+      }
+      return k;
+    }
+
+    /// Aday hamlenin değeri; sığmıyorsa -1e9.
+    double value(HandPiece p, int r0, int c0) {
+      if (!fitsOn(g.grid, p.shape, r0, c0)) return -1e9;
+      final (b, lines) = afterMove(p.shape, r0, c0, p.hue);
+      var adj = 0, wall = 0;
+      for (final (dr, dc) in p.shape.cells) {
+        for (final (rr, cc) in dirs) {
+          final r = r0 + dr + rr, c = c0 + dc + cc;
+          if (r < 0 || r >= n || c < 0 || c >= n) {
+            wall++;
+          } else if (g.grid[r * n + c] != null) {
+            adj++;
           }
         }
       }
-      return best;
+      // elin kalanı yerleşimden sonra hâlâ sığmalı
+      var blocked = 0;
+      for (final q in g.hand) {
+        if (identical(q, p) || q.used) continue;
+        var ok = false;
+        for (var r = 0; r <= n - q.shape.rows && !ok; r++) {
+          for (var c = 0; c <= n - q.shape.cols; c++) {
+            if (fitsOn(b, q.shape, r, c)) {
+              ok = true;
+              break;
+            }
+          }
+        }
+        if (!ok) blocked++;
+      }
+      return lines * 1000.0 +
+          adj * 12.0 +
+          wall * 6.0 +
+          p.shape.cells.length * 4.0 -
+          r0 * 3.0 -
+          cavities(b) * 45.0 -
+          blocked * 400.0;
     }
+
+    final cardW = (g.w - 40 * g.scale) / 3;
+    final handTop = g.boardY + kCleanGrid * g.cs + 14 * g.scale;
+    Offset cardAt(int idx) =>
+        Offset(20 * g.scale + idx * cardW + cardW / 2, handTop + 24 * g.scale);
 
     final sel = g.selected;
     if (sel != null) {
@@ -1115,14 +1142,9 @@ SkillBot _neonCleanBot() {
       if (p.used) return;
       var bestScore = -1e9;
       var br = 0, bc = 0;
-      for (var r = 0; r <= kCleanGrid - p.shape.rows; r++) {
-        for (var c = 0; c <= kCleanGrid - p.shape.cols; c++) {
-          if (!fits(p.shape, r, c)) continue;
-          final lines = linesAt(p.shape, r, c, p.hue);
-          final score = lines * 1000.0 +
-              adjacency(p.shape, r, c) * 12.0 +
-              p.shape.cells.length * 4.0 -
-              r * 3.0;
+      for (var r = 0; r <= n - p.shape.rows; r++) {
+        for (var c = 0; c <= n - p.shape.cols; c++) {
+          final score = value(p, r, c);
           if (score > bestScore) {
             bestScore = score;
             br = r;
@@ -1130,7 +1152,11 @@ SkillBot _neonCleanBot() {
           }
         }
       }
-      if (bestScore <= -1e8) return; // sığmıyor → dokunma
+      if (bestScore <= -1e8) {
+        // sığmıyor: kartına yeniden dokun, seçimi kaldır
+        g.onTap(cardAt(sel));
+        return;
+      }
       g.onTap(Offset(
         g.boardX + (bc + p.shape.cols / 2) * g.cs,
         g.boardY + (br + p.shape.rows / 2) * g.cs,
@@ -1139,14 +1165,25 @@ SkillBot _neonCleanBot() {
     }
 
     // seçim yok: en iyi hamleyi yapacak parçayı seç
-    final move = bestMove();
-    if (move == null) return;
-    final cardW = (g.w - 40 * g.scale) / 3;
-    final handTop = g.boardY + kCleanGrid * g.cs + 14 * g.scale;
-    g.onTap(Offset(
-      20 * g.scale + move.idx * cardW + cardW / 2,
-      handTop + 24 * g.scale,
-    ));
+    var bestScore = -1e9;
+    var bestIdx = 0;
+    ({int r, int c})? bestAt;
+    for (var i = 0; i < g.hand.length; i++) {
+      final p = g.hand[i];
+      if (p.used) continue;
+      for (var r = 0; r <= n - p.shape.rows; r++) {
+        for (var c = 0; c <= n - p.shape.cols; c++) {
+          final score = value(p, r, c);
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = i;
+            bestAt = (r: r, c: c);
+          }
+        }
+      }
+    }
+    if (bestAt == null) return; // hiçbir parça sığmıyor (oyun kapanmış olmalı)
+    g.onTap(cardAt(bestIdx));
   };
 }
 
