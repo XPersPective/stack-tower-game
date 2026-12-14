@@ -148,6 +148,19 @@ Sources: `.github/workflows/build.yml`, `store/app-store.md`, `store/google-play
 - `test`: `flutter analyze` + `flutter test` (772) + worker (12) + ses varlıkları; `android`: release APK (3 ABI) + AAB
 - aynı dalda eski koşu iptal edilir (`concurrency`, cancel-in-progress); Gradle bağımlılık önbelleği `gradle/actions/setup-gradle@v4` (e9957a9 — android işi Maven 429 ile bir kez düşmüştü; izleyen koşullar yeşil)
 - `store/`: App Store + Google Play metinleri (25 tür) ve gizlilik politikası; paket kimliği TD-001 ve yükleme geliştirici kararı
+### gameplay-variety
+Status: VERIFIED (7 twist türü + tur-farkında dağıtım yasası PB-015 DONE — review PASS; juice paketi PB-016 DONE — ADR-010; ayrıntı game-engine bölümünde)
+Sources: `lib/game/twists.dart`, `test/twists_test.dart`
+- twist'ler yalnız stack bölümlerinde; ilk-5 şeması sabit; çekirdek JS paritesi korunur (C-002)
+
+### economy-market
+Status: OBSERVED (pazar yeri saf mantığı `lib/game/market.dart`: gün tohumlu rotasyon, satın alma, sandık, kalıntı parçası; `test/market_test.dart` saat enjeksiyonuyla deterministik — PB-032; mağaza ekranı emülatörde çalışıyor — screens)
+Sources: `lib/game/market.dart`, `test/market_test.dart`, `lib/screens/market_screen.dart`
+
+### audio
+Status: VERIFIED (27 varlık + 6 premium WAV + dikişsiz arka plan döngüsü; eksik varlık güvenli; WebAudio parametre birebirliği PB-010 DONE)
+Sources: `lib/game/audio.dart`, `tools/gen_sounds.dart`, `test/audio_test.dart`, `assets/sounds/`
+- mute'ta müzik duraklar, açınca sürer (`AudioController.ensureMusic`, main'de başlatılır)
 
 ## Known Unknowns
 - dünya anıtı töreni ÇÖZÜLDÜ: `MonumentCeremony` widget'ı (flow_overlays world adımı) + haritada tamamlanan dünyalarda `_drawMonument` (ışık köprüli obelisk) — construction-meta kapsamında PB-031 ile kapandı.
@@ -157,3 +170,7 @@ Sources: `.github/workflows/build.yml`, `store/app-store.md`, `store/google-play
 - **PB-032 ÜRETIM DÜZELTMESİ:** release (APK/AAB) derlemesinde INTERNET izni YOKTU (yalnız debug/profile manifestlerinde vardı) → Google/Apple girişi ve bulut skor tahtası üretimde sessizce ölüydü. Ana manifest'e eklendi. Release imzası `key.properties` ile, R8 + shrink etkin, ProGuard kuralları eklendi, Android 12+ splash eklendi.
 - **PB-032 TEST KIRILGANLIĞI DÜZELTİLDİ:** `test/market_test.dart` tarihe bağlıydı (prepareLevel → günün sürpriz döngüsü) → her 4 günde bir kendiliğinden kırılıyordu. Saat enjeksiyonu ile deterministik yapıldı.
 - Eşzamanlı oturum riski: bu makinede başka bir ajan (zcode-glm53) Brain görevlerini araya girip sahipleniyor — atomik takeover+accept komutlarıyla yönetiliyor
+- **Antoloji kapanışı ve son denetim (PB-047..053, 2026-12-15):** plan boş (35/35 DONE). Kalan
+  sınırlar: anthology bölümü "Bilinen sınırlar" + `research/AUDIT-anthology-2026-11.md` §7.4.
+  Başarı koşullarından "cihazda doğrulanır" için kayıt yalnız emülatör gözlemi (screens: OBSERVED);
+  gerçek cihaz turu ve worker D1 entegrasyonu (miniflare) brain'de kanıtsız — açık.
