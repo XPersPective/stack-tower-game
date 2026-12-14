@@ -1,8 +1,8 @@
 {
-  "contract": "76b201d24807ac5f",
-  "epoch": "ba767f06a38a5db6",
+  "contract": "a13280d94bba0be8",
+  "epoch": "5c497c7a3172120a",
   "independent": false,
   "intent": "9b31954a4e83d096",
-  "note": "CI tek dogrulama kanali (C-025); uc kullanmdan kaldirma uyarisini kapatmak icin dort action bir kac ana surum ileri alinir (surum notlarina gore drop-in, girdiler ayni). gradle/actions v6 telifli bilesen Kullanim Kosullari'ni kabul ettirdigi icin KULLANILMAZ; setup-gradle v4 korunur. Degisiklik yalniz .github/workflows/build.yml.",
+  "note": "Kapsam genisletildi (ayni CI cevrimi): worker-d1 ish, D1 entegrasyon testi ve ci_verify zorunlu ish eklendi — hedefin acik basari kosulu (Worker uclari D1 testinden gecer). Ayrica setup-gradle v4 -> v5 (olcumle dogrulandi: v4 de Node 20 uyarisiveriyordu; v6 lisansli). Alanlar: build.yml, d1.test.ts, ci_verify.py.",
   "protocol": 1
 }

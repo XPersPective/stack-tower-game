@@ -75,6 +75,47 @@ jobs:
       - name: Ses varlıkları tam mı
         run: dart run tools/gen_sounds.dart --check
 
+  # PB-055 — WORKER + D1 ENTEGRASYONU: `wrangler dev` gerçek worker'ı yerel D1
+  # (SQLite) üzerinde çalıştırır; oturum jetonu testte üretilir. Kapılarla
+  # paralel koşar (C-025: yerelde derleme/test yok). Birim testleri `test`
+  # işinde kalır; bu dosya `test/integration/` altındadır.
+  worker-d1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - name: D1 şeması ve test kullanıcıları (yerel)
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx wrangler d1 execute stack_tower --local --file=./schema.sql
+          npx wrangler d1 execute stack_tower --local --command "INSERT INTO users (sub, display_name, created_at) VALUES ('test-sub-1','Test1',0), ('test-sub-2','Test2',0), ('test-sub-3','Test3',0)"
+      - name: wrangler dev (yerel D1)
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx wrangler dev --local --port 8787             --var SESSION_SECRET:test-secret             --var GOOGLE_CLIENT_ID:test-client             --var APPLE_CLIENT_ID:test-client > /tmp/wrangler.log 2>&1 &
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/me || true)
+            if [ "$code" = "401" ]; then echo "worker hazır"; exit 0; fi
+            sleep 1
+          done
+          echo "wrangler dev başlamadı"; exit 1
+      - name: D1 entegrasyon testleri
+        env:
+          SESSION_SECRET: test-secret
+        run: node --experimental-strip-types --test test/integration/d1.test.ts
+      - name: wrangler günlüğü
+        if: failure()
+        run: cat /tmp/wrangler.log || true
+
   # Kurulabilir APK + mağaza AAB. Depo sırları (ANDROID_KEYSTORE_BASE64,
   # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS)
   # tanımlıysa mağaza anahtarı kurulur; yoksa derleme debug anahtarıyla
@@ -95,10 +136,11 @@ jobs:
           java-version: '17'
       # Gradle bağımlılık önbelleği: Kotlin/AGP artefaktları her koşuda Maven'den
       # indirilmez — hız sınırına (429) takılmaz, derleme kısalır.
-      # PB-055: v4'te KALINIR. v6, önbelleklemeyi telifli `gradle-actions-caching`
-      # bileşenine taşır ve yükseltme onun Kullanım Koşulları'nı kabul sayılır
-      # ("By upgrading to v6, you accept the Terms of Use") — kullanıcı kararı gerekir.
-      - uses: gradle/actions/setup-gradle@v4
+      # PB-055: v5 = Node 24 yükseltmesi (MIT). v6 KULLANILMAZ: önbelleklemeyi
+      # telifli `gradle-actions-caching` bileşenine taşır ve yükseltme onun
+      # Kullanım Koşulları'nı kabul sayılır ("By upgrading to v6, you accept the
+      # Terms of Use") — kullanıcı kararı gerekir.
+      - uses: gradle/actions/setup-gradle@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

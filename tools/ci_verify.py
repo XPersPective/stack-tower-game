@@ -1,8 +1,9 @@
 """Lightweight proof that the current HEAD passed the free GitHub Actions CI.
 
-Heavy tests and builds run only in GitHub Actions (gates/test/android). This
-script reads the latest master run over the network; it does not compile or
-run the app on the developer machine.
+Heavy tests and builds run only in GitHub Actions
+(gates/test/android/worker-d1). This script reads the latest master run
+over the network; it does not compile or run the app on the developer
+machine.
 """
 
 import json
@@ -11,7 +12,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REQUIRED_JOBS = {"gates", "test", "android"}
+REQUIRED_JOBS = {"gates", "test", "android", "worker-d1"}
 REQUIRED_ARTIFACTS = {"apk-release", "appbundle", "visual-identity-sheets"}
 
 
